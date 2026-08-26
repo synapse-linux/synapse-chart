@@ -16,7 +16,15 @@ artifact kind, bytes, SHA-256 and view count; it does not echo the output path.
 
 Receipt confirming that a content-addressed private runtime artifact was opened
 through the desktop handler. Includes view, bytes, SHA-256 and `opened`; it does
-not disclose the private runtime path.
+not disclose the private runtime path. This schema belongs to the optional HTML
+`view` command, not the native terminal interface.
+
+## Native `tui`
+
+`tui` is an interactive presentation command and emits no machine-readable
+receipt while curses owns the terminal. It loads the same exact-major model and
+bundle contracts as every other command, rejects a non-terminal invocation and
+performs no mutation or subprocess launch.
 
 ## `synapse.chart.export/v1`
 

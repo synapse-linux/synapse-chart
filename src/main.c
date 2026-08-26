@@ -25,6 +25,7 @@ static void usage(FILE *output) {
           "  synapse-chart inspect INPUT [--format text|json]\n"
           "  synapse-chart build INPUT --output FILE.synchart [--format text|json]\n"
           "  synapse-chart view INPUT [--view KEY] [--format text|json]\n"
+          "  synapse-chart tui INPUT [--view KEY]\n"
           "  synapse-chart export INPUT --artifact svg|interactive-html --output FILE\n"
           "                       [--view KEY] [--format text|json]\n"
           "\n"
@@ -281,6 +282,31 @@ static int command_view(int argc, char **argv) {
     return 0;
 }
 
+static int command_tui(int argc, char **argv) {
+    if (argc < 3) return 2;
+    const char *input = argv[2], *view_key = NULL;
+    for (int i = 3; i < argc; i++) {
+        if (strcmp(argv[i], "--view") == 0 && i + 1 < argc) view_key = argv[++i];
+        else return 2;
+    }
+    sc_model model;
+    sc_model_init(&model);
+    if (load_model(input, &model) != 0) { sc_model_free(&model); return 1; }
+    const sc_view *view = view_key ? sc_find_view(&model, view_key) : &model.views[0];
+    if (!view) {
+        fprintf(stderr, "synapse-chart: requested view does not exist\n");
+        sc_model_free(&model);
+        return 1;
+    }
+    char error[512] = {0};
+    int result = sc_run_tui(&model, view, error, sizeof(error));
+    if (result != 0)
+        fprintf(stderr, "synapse-chart: %s\n",
+                error[0] ? error : "native TUI failed");
+    sc_model_free(&model);
+    return result == 0 ? 0 : 1;
+}
+
 static int command_export(int argc, char **argv) {
     if (argc < 7) return 2;
     const char *input = argv[2];
@@ -350,6 +376,7 @@ int main(int argc, char **argv) {
     if (argc >= 2 && strcmp(argv[1], "inspect") == 0) result = command_inspect(argc, argv);
     else if (argc >= 2 && strcmp(argv[1], "build") == 0) result = command_build(argc, argv);
     else if (argc >= 2 && strcmp(argv[1], "view") == 0) result = command_view(argc, argv);
+    else if (argc >= 2 && strcmp(argv[1], "tui") == 0) result = command_tui(argc, argv);
     else if (argc >= 2 && strcmp(argv[1], "export") == 0) result = command_export(argc, argv);
     if (result == 2) {
         usage(stderr);

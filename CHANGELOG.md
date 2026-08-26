@@ -8,6 +8,11 @@
 - Add deterministic non-executable `.synchart` bundles.
 - Add static SVG, self-contained interactive HTML export and private-runtime
   browser viewing through direct argv.
+- Add a browser-independent ncursesw C viewer with bounded panning, selection,
+  search, details, view switching, dynamic steps and scoped drill-down.
+- Make the desktop MIME handler use the native terminal viewer.
 - Add view selection, search, pan/zoom, details, relationship highlighting,
   dynamic steps and scoped-view drill-down.
 - Add atomic no-overwrite output and hostile model/bundle tests.
+- Document pinned C4/Structurizr provenance, attribution, trademarks, fonts,
+  icons and the no-upstream-code-adaptation boundary.

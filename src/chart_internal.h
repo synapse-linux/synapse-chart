@@ -127,5 +127,7 @@ char *sc_render_svg(const sc_model *model, const sc_view *view, size_t *size_out
                     char *error, size_t error_size);
 char *sc_render_interactive_html(const sc_model *model, const char *initial_view,
                                  size_t *size_out, char *error, size_t error_size);
+int sc_run_tui(const sc_model *model, const sc_view *initial_view,
+               char *error, size_t error_size);
 
 #endif

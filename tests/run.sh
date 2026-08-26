@@ -11,8 +11,19 @@ dsl_fixture="$fixture_dir/workspace.dsl"
 
 [[ $($binary --version) == 'synapse-chart 0.1.0-alpha.1' ]]
 $binary --help | grep -Fq 'interactive-html'
+$binary --help | grep -Fq 'synapse-chart tui INPUT'
 if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$project/data/org.synapse.Chart.desktop"; fi
 if command -v xmllint >/dev/null; then xmllint --noout "$project/data/application-vnd.synapse.chart.xml"; fi
+python - "$project/docs/PROVENANCE.lock.json" <<'PY'
+import json,sys
+value=json.load(open(sys.argv[1]))
+assert value['schema']=='synapse.chart.provenance/v1'
+assert {item['id'] for item in value['references']}=={'c4-model-site','structurizr','structurizr-cli'}
+assert all(len(item.get('documentSha256',item.get('licenseDocumentSha256','')))==64 for item in value['references'])
+assert value['adaptedUpstreamCode']==[] and value['bundledFonts']==[]
+assert value['bundledIcons']==[] and value['bundledRendererAssets']==[]
+assert value['claims']=={'officialStructurizrRenderer':False,'c4Compatible':True,'structurizrWorkspaceCompatibleSafeProfile':True}
+PY
 
 inspect=$($binary inspect "$fixture" --format json)
 printf '%s' "$inspect" | python -c '
@@ -122,6 +133,48 @@ view_path=$(<"$root/view.log")
 [[ $view_path == "$root/runtime/synapse-chart/"*.html ]]
 [[ $(stat -c %a "$view_path") == 600 ]]
 grep -Fq '<!doctype html>' "$view_path"
+
+# The native C TUI is browser-independent, terminal-bound and navigable.
+python - "$fixture" "$root/tui-control.json" <<'PY'
+import json,sys
+value=json.load(open(sys.argv[1]))
+value['model']['people'][0]['name']='Terminal ESC \u001b]52;c;UE9JU09O\u0007 marker'
+open(sys.argv[2],'w').write(json.dumps(value,separators=(',',':')))
+PY
+if command -v script >/dev/null && [[ -z ${ASAN_OPTIONS:-} ]]; then
+  printf 'q' | LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=xterm-256color \
+    script -qfec "stty cols 120 rows 36; '$binary' tui '$root/a.synchart' --view SystemContext" \
+    /dev/null >"$root/tui.log" 2>&1
+  grep -aFq 'Synapse Chart' "$root/tui.log"
+  grep -aFq 'SystemContext' "$root/tui.log"
+  grep -aFq 'Synapse Platform' "$root/tui.log"
+  printf 'q' | LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=xterm-256color \
+    script -qfec "stty cols 120 rows 36; '$binary' tui '$root/tui-control.json'" \
+    /dev/null >"$root/tui-control.log" 2>&1
+  python - "$root/tui-control.log" <<'PY'
+import sys
+value=open(sys.argv[1],'rb').read()
+assert b'\x1b]52;' not in value
+assert b'UE9JU09O' in value
+PY
+  printf ']\t/API\n?q' | LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=xterm-256color \
+    script -qfec "stty cols 96 rows 28; '$binary' tui '$root/dsl-a.synchart'" \
+    /dev/null >"$root/tui-navigation.log" 2>&1
+  grep -aFq 'Containers' "$root/tui-navigation.log"
+  grep -aFq 'Synapse Chart' "$root/tui-navigation.log"
+  printf '>q' | LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=xterm-256color \
+    script -qfec "stty cols 72 rows 20; '$binary' tui '$root/a.synchart' --view Runtime" \
+    /dev/null >"$root/tui-dynamic.log" 2>&1
+  grep -aFq 'Runtime' "$root/tui-dynamic.log"
+fi
+if $binary tui "$root/a.synchart" </dev/null >"$root/tui-no-terminal.out" \
+     2>"$root/tui-no-terminal.err"; then
+  echo 'native TUI accepted non-terminal input' >&2; exit 1
+fi
+grep -Fq 'requires an interactive terminal' "$root/tui-no-terminal.err"
+if $binary tui "$root/a.synchart" --view missing </dev/null >/dev/null 2>&1; then
+  echo 'native TUI accepted missing view' >&2; exit 1
+fi
 
 # No-overwrite publication is mandatory.
 if $binary export "$fixture" --artifact svg --output "$root/context.svg" >/dev/null 2>&1; then

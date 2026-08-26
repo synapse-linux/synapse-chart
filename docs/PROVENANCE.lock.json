@@ -1,0 +1,39 @@
+{
+  "schema": "synapse.chart.provenance/v1",
+  "reviewedAt": "2026-08-26",
+  "references": [
+    {
+      "id": "c4-model-site",
+      "url": "https://c4model.com/",
+      "documentSha256": "5c2ac1d09ecb2802bf061be0b475a945dd47c235b4e4075e6a2e679c9c0477ed",
+      "license": "CC-BY-4.0",
+      "attribution": "The C4 model for visualising software architecture, Simon Brown",
+      "use": "semantic vocabulary and visual reference"
+    },
+    {
+      "id": "structurizr",
+      "url": "https://github.com/structurizr/structurizr/commit/9ff16634c3b8574584262ae8545510bbb1d1b4bd",
+      "commit": "9ff16634c3b8574584262ae8545510bbb1d1b4bd",
+      "license": "Apache-2.0",
+      "licenseDocumentSha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "use": "compatibility and naming reference only"
+    },
+    {
+      "id": "structurizr-cli",
+      "url": "https://github.com/structurizr/cli/commit/64464b193376e8f902383204c96c2ea53bb618b4",
+      "commit": "64464b193376e8f902383204c96c2ea53bb618b4",
+      "license": "Apache-2.0",
+      "licenseDocumentSha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "use": "compatibility and naming reference only"
+    }
+  ],
+  "adaptedUpstreamCode": [],
+  "bundledFonts": [],
+  "bundledIcons": [],
+  "bundledRendererAssets": [],
+  "claims": {
+    "officialStructurizrRenderer": false,
+    "c4Compatible": true,
+    "structurizrWorkspaceCompatibleSafeProfile": true
+  }
+}

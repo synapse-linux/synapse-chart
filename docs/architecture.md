@@ -8,9 +8,9 @@ Structurizr workspace.json / safe-profile .dsl / .synchart
                  │ deterministic layout
                  ▼
             typed scene
-          ┌──────┴────────┐
-          ▼               ▼
-      static SVG    interactive HTML
+       ┌─────────┼──────────┐
+       ▼         ▼          ▼
+ native C TUI  static SVG  interactive HTML
 ```
 
 The C17 process owns validation, normalization, layout and output publication.
@@ -21,10 +21,15 @@ directives and unknown semantic statements fail closed. Ignored property/style
 blocks cannot affect commands or renderer code. Future chart adapters receive
 their own schema majors and normalize only at the downstream scene boundary.
 
-The interactive artifact embeds normalized model data plus fixed first-party
-CSS/JavaScript. It has no external resources or network capability. Untrusted
-model strings reach SVG as escaped XML and the browser DOM as `textContent`.
-The generated artifact is presentation, not an authority for editing sources.
+The ncursesw terminal renderer consumes typed in-memory model data directly. It
+performs no subprocess launch or source mutation and remains usable without
+Wayland or a browser. It provides bounded view/node navigation, panning, search,
+details, dynamic steps and scoped drill-down.
+
+The optional interactive artifact embeds normalized model data plus fixed
+first-party CSS/JavaScript. It has no external resources or network capability.
+Untrusted model strings reach SVG as escaped XML and the browser DOM as
+`textContent`. Generated presentation is not an authority for editing sources.
 
 A `.synchart` bundle is a compiled, non-executable interchange artifact. It is
 strictly read: only regular `manifest.json` and `model.json` entries are allowed;

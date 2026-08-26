@@ -11,7 +11,7 @@ VERSION := 0.1.0-alpha.1
 BASE_CPPFLAGS = -D_FORTIFY_SOURCE=3 -DSYNAPSE_CHART_VERSION='"$(VERSION)"'
 BASE_CFLAGS = -O2 -g -std=c17 -Wall -Wextra -Wpedantic -Werror -fstack-protector-strong -fPIE -march=x86-64 -mtune=generic
 BASE_LDFLAGS = -Wl,-z,relro,-z,now -pie
-PKGS = json-c libarchive libcrypto
+PKGS = json-c libarchive libcrypto ncursesw
 
 CORE_ROOT ?=
 ifeq ($(strip $(CORE_ROOT)),)
@@ -28,7 +28,7 @@ CPPFLAGS ?=
 CFLAGS ?=
 LDFLAGS ?=
 LDLIBS ?=
-SOURCES = src/main.c src/model.c src/dsl.c src/render.c
+SOURCES = src/main.c src/model.c src/dsl.c src/render.c src/tui.c
 OBJECTS = $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 TARGET = $(BUILD_DIR)/synapse-chart
 REPRO_FLAGS = -ffile-prefix-map=$(abspath $(BUILD_DIR))=build \
@@ -61,6 +61,8 @@ install: $(TARGET)
 	install -D -m 0644 CHANGELOG.md "$(DESTDIR)$(DATADIR)/doc/synapse-chart/CHANGELOG.md"
 	install -D -m 0644 docs/architecture.md "$(DESTDIR)$(DATADIR)/doc/synapse-chart/architecture.md"
 	install -D -m 0644 docs/json-contracts.md "$(DESTDIR)$(DATADIR)/doc/synapse-chart/json-contracts.md"
+	install -D -m 0644 docs/provenance.md "$(DESTDIR)$(DATADIR)/doc/synapse-chart/provenance.md"
+	install -D -m 0644 docs/PROVENANCE.lock.json "$(DESTDIR)$(DATADIR)/doc/synapse-chart/PROVENANCE.lock.json"
 	install -D -m 0644 LICENSE "$(DESTDIR)$(DATADIR)/licenses/synapse-chart/LICENSE"
 
 clean:

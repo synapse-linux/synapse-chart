@@ -5,8 +5,8 @@ GenericName=Interactive Chart Viewer
 GenericName[it]=Visualizzatore grafici interattivi
 Comment=Open a verified interactive Synapse chart
 Comment[it]=Apre un grafico Synapse interattivo verificato
-TryExec=synapse-chart
-Exec=synapse-chart view %f
+TryExec=foot
+Exec=foot --title=Synapse\ Chart synapse-chart tui %f
 Terminal=false
 MimeType=application/vnd.synapse.chart;
 Categories=Graphics;Viewer;
