@@ -8,6 +8,7 @@ offline interactive HTML viewer without PlantUML.
 ```bash
 synapse-chart inspect docs/c4/workspace.json --format json
 synapse-chart build docs/c4/workspace.json --output architecture.synchart
+synapse-chart view architecture.synchart --view SystemContext
 synapse-chart export architecture.synchart --view SystemContext \
   --artifact interactive-html --output architecture.html
 synapse-chart export architecture.synchart --view SystemContext \
@@ -21,7 +22,10 @@ performs no network requests, and inserts model text through DOM `textContent`.
 
 `.synchart` currently contains exactly `manifest.json` and `model.json` in a
 deterministic ZIP container. It contains data only, not JavaScript or HTML. The
-installed, verified renderer owns executable presentation code.
+manifest binds the normalized model hash. The installed, verified renderer owns
+executable presentation code. `view` publishes a content-addressed mode-0600
+HTML artifact inside the caller-owned runtime directory and opens it through
+`xdg-open`; it never logs or returns that private path.
 
 ## Alpha 1 boundary
 

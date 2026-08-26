@@ -12,6 +12,12 @@ counts, counts by C4 view kind and bounded view summaries.
 Receipt for an atomically published data-only `.synchart` bundle. Includes
 artifact kind, bytes, SHA-256 and view count; it does not echo the output path.
 
+## `synapse.chart.view/v1`
+
+Receipt confirming that a content-addressed private runtime artifact was opened
+through the desktop handler. Includes view, bytes, SHA-256 and `opened`; it does
+not disclose the private runtime path.
+
 ## `synapse.chart.export/v1`
 
 Receipt for SVG or interactive-HTML publication. Includes artifact kind, view,
