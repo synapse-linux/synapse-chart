@@ -109,8 +109,8 @@ static size_t utf8_prefix(const char *text, size_t wanted) {
 static size_t terminal_text(const char *text, size_t wanted, char *output,
                             size_t capacity) {
     if (!text || capacity == 0) return 0;
-    size_t count = utf8_prefix(text, wanted);
-    if (count >= capacity) count = utf8_prefix(text, capacity - 1U);
+    size_t limit = wanted < capacity - 1U ? wanted : capacity - 1U;
+    size_t count = utf8_prefix(text, limit);
     for (size_t i = 0; i < count; i++) {
         unsigned char value = (unsigned char)text[i];
         output[i] = value < 0x20U || value == 0x7fU ? ' ' : (char)value;
