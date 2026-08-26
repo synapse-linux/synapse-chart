@@ -138,6 +138,39 @@ static void abbreviated(FILE *output, const char *text, size_t limit) {
     fputs("…", output);
 }
 
+static size_t safe_cut(const char *text, size_t wanted) {
+    size_t length = strlen(text);
+    if (wanted >= length) return length;
+    while (wanted > 0 && ((unsigned char)text[wanted] & 0xc0U) == 0x80U) wanted--;
+    return wanted;
+}
+
+static void draw_node_name(FILE *output, const sc_element *element, int center_x, int top,
+                           const char *text_color) {
+    size_t length = strlen(element->name);
+    size_t cut = length;
+    if (length > 26) {
+        cut = safe_cut(element->name, 26);
+        size_t space = cut;
+        while (space > 11 && element->name[space] != ' ') space--;
+        if (space > 11) cut = space;
+    }
+    char first[64];
+    if (cut >= sizeof(first)) cut = sizeof(first) - 1;
+    memcpy(first, element->name, cut); first[cut] = '\0';
+    const char *second = element->name + cut;
+    while (*second == ' ') second++;
+    int two_lines = *second != '\0';
+    fprintf(output, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" fill=\"%s\" font-size=\"18\" font-weight=\"700\">",
+            center_x, top + (two_lines ? 36 : 50), text_color);
+    abbreviated(output, first, 26); fputs("</text>", output);
+    if (two_lines) {
+        fprintf(output, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" fill=\"%s\" font-size=\"18\" font-weight=\"700\">",
+                center_x, top + 61, text_color);
+        abbreviated(output, second, 26); fputs("</text>", output);
+    }
+}
+
 static void draw_node(FILE *output, const scene_node *node) {
     const sc_element *element = node->element;
     const char *fill = "#475569", *stroke = "#64748b", *text = "#ffffff";
@@ -149,17 +182,14 @@ static void draw_node(FILE *output, const scene_node *node) {
     xml_text(output, element->id);
     fprintf(output, "\"><rect x=\"%d\" y=\"%d\" width=\"%d\" height=\"%d\" rx=\"12\" fill=\"%s\" stroke=\"%s\" stroke-width=\"3\"/>",
             node->x, node->y, NODE_WIDTH, NODE_HEIGHT, fill, stroke);
-    fprintf(output, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" fill=\"%s\" font-size=\"21\" font-weight=\"700\">",
-            node->x + NODE_WIDTH / 2, node->y + 47, text);
-    abbreviated(output, element->name, 38);
-    fputs("</text>", output);
+    draw_node_name(output, element, node->x + NODE_WIDTH / 2, node->y, text);
     fprintf(output, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" fill=\"%s\" font-size=\"14\" opacity=\"0.92\">[",
-            node->x + NODE_WIDTH / 2, node->y + 78, text);
+            node->x + NODE_WIDTH / 2, node->y + 91, text);
     xml_text(output, sc_element_kind_name(element->kind));
     fputs("]</text>", output);
     if (element->technology[0]) {
         fprintf(output, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" fill=\"%s\" font-size=\"13\" opacity=\"0.82\">",
-                node->x + NODE_WIDTH / 2, node->y + 108, text);
+                node->x + NODE_WIDTH / 2, node->y + 118, text);
         abbreviated(output, element->technology, 42);
         fputs("</text>", output);
     }
@@ -171,10 +201,21 @@ static void draw_relationship(FILE *output, const sc_relationship *relationship,
     int source = id_in_nodes(nodes, count, relationship->source_id);
     int destination = id_in_nodes(nodes, count, relationship->destination_id);
     if (source < 0 || destination < 0 || source == destination) return;
-    int sx = nodes[source].x + NODE_WIDTH / 2;
-    int sy = nodes[source].y + NODE_HEIGHT / 2;
-    int dx = nodes[destination].x + NODE_WIDTH / 2;
-    int dy = nodes[destination].y + NODE_HEIGHT / 2;
+    int source_center_x = nodes[source].x + NODE_WIDTH / 2;
+    int source_center_y = nodes[source].y + NODE_HEIGHT / 2;
+    int destination_center_x = nodes[destination].x + NODE_WIDTH / 2;
+    int destination_center_y = nodes[destination].y + NODE_HEIGHT / 2;
+    double delta_x = (double)destination_center_x - source_center_x;
+    double delta_y = (double)destination_center_y - source_center_y;
+    double abs_x = delta_x < 0 ? -delta_x : delta_x;
+    double abs_y = delta_y < 0 ? -delta_y : delta_y;
+    double source_scale_x = abs_x > 0 ? (NODE_WIDTH / 2.0) / abs_x : 1e9;
+    double source_scale_y = abs_y > 0 ? (NODE_HEIGHT / 2.0) / abs_y : 1e9;
+    double scale = source_scale_x < source_scale_y ? source_scale_x : source_scale_y;
+    int sx = source_center_x + (int)(delta_x * scale);
+    int sy = source_center_y + (int)(delta_y * scale);
+    int dx = destination_center_x - (int)(delta_x * scale);
+    int dy = destination_center_y - (int)(delta_y * scale);
     fprintf(output, "<g class=\"relationship\" data-source=\"");
     xml_text(output, relationship->source_id);
     fputs("\" data-destination=\"", output);
@@ -278,8 +319,8 @@ char *sc_render_interactive_html(const sc_model *model, const char *initial_view
     fputs(safe_json, output);
     fputs(";const INITIAL=", output);
     script_json_string(output, initial_view ? initial_view : "");
-    fputs(";const I18N={\"en-US\":{view:'View',search:'Search',fit:'Fit',select:'Select an element',kind:'Kind',description:'Description',technology:'Technology',tags:'Tags',elements:'elements'},\"it-IT\":{view:'Vista',search:'Cerca',fit:'Adatta',select:'Seleziona un elemento',kind:'Tipo',description:'Descrizione',technology:'Tecnologia',tags:'Tag',elements:'elementi'}};const locale=(navigator.language||'en-US').toLowerCase().startsWith('it')?'it-IT':'en-US',T=I18N[locale];document.documentElement.lang=locale;const $=id=>document.getElementById(id),svg=$('canvas'),NS='http://www.w3.org/2000/svg',elements=new Map(DATA.elements.map(x=>[x.id,x])),relationships=new Map(DATA.relationships.map(x=>[x.id,x]));$('view').ariaLabel=T.view;$('search').placeholder=T.search;$('search').ariaLabel=T.search;$('fit').textContent=T.fit;$('detailTitle').textContent=T.select;$('kindLabel').textContent=T.kind;$('descriptionLabel').textContent=T.description;$('technologyLabel').textContent=T.technology;$('tagsLabel').textContent=T.tags;for(const v of DATA.views){const o=document.createElement('option');o.value=v.key;o.textContent=v.title;$('view').append(o)}let current=DATA.views.find(v=>v.key===INITIAL)||DATA.views[0],step=0,viewBox={x:0,y:0,w:1200,h:800},drag=null;function S(name,attrs={},text=''){const e=document.createElementNS(NS,name);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,String(v));if(text)e.textContent=text;return e}function palette(e){if((e.tags||'').split(',').map(x=>x.trim()).includes('External'))return['#71717a','#3f3f46','#fff'];return({person:['#fff','#64748b','#1e293b'],'software-system':['#1168bd','#0b4f91','#fff'],'software-system-instance':['#1168bd','#0b4f91','#fff'],container:['#438dd5','#25649e','#fff'],'container-instance':['#438dd5','#25649e','#fff'],component:['#85bbf0','#438dd5','#102a43'],'deployment-node':['#334155','#64748b','#fff'],'infrastructure-node':['#475569','#94a3b8','#fff']}[e.kind]||['#475569','#64748b','#fff'])}function nodesFor(v){const ids=[];for(const r of v.elements||[])if(elements.has(r.id)&&!ids.includes(r.id))ids.push(r.id);if(!ids.length)for(const rr of v.relationships||[]){const r=relationships.get(rr.id);if(r){if(elements.has(r.sourceId)&&!ids.includes(r.sourceId))ids.push(r.sourceId);if(elements.has(r.destinationId)&&!ids.includes(r.destinationId))ids.push(r.destinationId)}}return ids.map(id=>elements.get(id))}function layout(nodes){let cols=1;while(cols*cols<nodes.length&&cols<8)cols++;if(cols>4&&nodes.length<cols*(cols-1))cols--;return nodes.map((e,i)=>({e,x:80+(i%cols)*380,y:160+Math.floor(i/cols)*230,w:280,h:140,cols}))}function setVB(){svg.setAttribute('viewBox',`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`)}", output);
-    fputs("function render(){svg.replaceChildren();const defs=S('defs'),marker=S('marker',{id:'arrow',markerWidth:10,markerHeight:10,refX:9,refY:3,orient:'auto'});marker.append(S('path',{d:'M0,0 L0,6 L9,3 z',fill:'#64748b'}));defs.append(marker);svg.append(defs);const placed=layout(nodesFor(current)),byId=new Map(placed.map(x=>[x.e.id,x]));let cols=placed[0]?.cols||1,rows=Math.ceil(placed.length/cols);viewBox={x:0,y:0,w:cols*380+60,h:rows*230+170};for(const rr of current.relationships||[]){const r=relationships.get(rr.id),a=r&&byId.get(r.sourceId),b=r&&byId.get(r.destinationId);if(!a||!b||a===b)continue;const g=S('g',{class:'relationship','data-source':r.sourceId,'data-destination':r.destinationId,'data-order':rr.order||r.order||0});g.append(S('line',{x1:a.x+140,y1:a.y+70,x2:b.x+140,y2:b.y+70,stroke:'#64748b','stroke-width':3,'marker-end':'url(#arrow)'}));if(r.description)g.append(S('text',{x:(a.x+b.x)/2+140,y:(a.y+b.y)/2+56,'text-anchor':'middle',fill:'#cbd5e1','font-size':13,'paint-order':'stroke',stroke:'#0f172a','stroke-width':5},r.description.slice(0,70)));svg.append(g)}for(const n of placed){const[c,s,t]=palette(n.e),g=S('g',{class:'node','data-id':n.e.id,tabindex:0,role:'button'});g.append(S('rect',{x:n.x,y:n.y,width:n.w,height:n.h,rx:12,fill:c,stroke:s,'stroke-width':3}));g.append(S('text',{x:n.x+140,y:n.y+47,'text-anchor':'middle',fill:t,'font-size':21,'font-weight':700},n.e.name.slice(0,48)));g.append(S('text',{x:n.x+140,y:n.y+78,'text-anchor':'middle',fill:t,'font-size':14,opacity:.92},`[${n.e.kind}]`));if(n.e.technology)g.append(S('text',{x:n.x+140,y:n.y+108,'text-anchor':'middle',fill:t,'font-size':13,opacity:.82},n.e.technology.slice(0,48)));g.addEventListener('click',()=>select(n.e.id));g.addEventListener('dblclick',()=>drill(n.e.id));g.addEventListener('keydown',e=>{if(e.key==='Enter')drill(n.e.id)});svg.append(g)}step=0;applyStep();setVB();$('status').textContent=`${placed.length} ${T.elements} · ${current.kind}`;filter()}", output);
+    fputs(";const I18N={\"en-US\":{view:'View',search:'Search',fit:'Fit',select:'Select an element',kind:'Kind',description:'Description',technology:'Technology',tags:'Tags',elements:'elements'},\"it-IT\":{view:'Vista',search:'Cerca',fit:'Adatta',select:'Seleziona un elemento',kind:'Tipo',description:'Descrizione',technology:'Tecnologia',tags:'Tag',elements:'elementi'}};const locale=(navigator.language||'en-US').toLowerCase().startsWith('it')?'it-IT':'en-US',T=I18N[locale];document.documentElement.lang=locale;const $=id=>document.getElementById(id),svg=$('canvas'),NS='http://www.w3.org/2000/svg',elements=new Map(DATA.elements.map(x=>[x.id,x])),relationships=new Map(DATA.relationships.map(x=>[x.id,x]));$('view').ariaLabel=T.view;$('search').placeholder=T.search;$('search').ariaLabel=T.search;$('fit').textContent=T.fit;$('detailTitle').textContent=T.select;$('kindLabel').textContent=T.kind;$('descriptionLabel').textContent=T.description;$('technologyLabel').textContent=T.technology;$('tagsLabel').textContent=T.tags;for(const v of DATA.views){const o=document.createElement('option');o.value=v.key;o.textContent=v.title;$('view').append(o)}let current=DATA.views.find(v=>v.key===INITIAL)||DATA.views[0],step=0,viewBox={x:0,y:0,w:1200,h:800},drag=null;function S(name,attrs={},text=''){const e=document.createElementNS(NS,name);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,String(v));if(text)e.textContent=text;return e}function palette(e){if((e.tags||'').split(',').map(x=>x.trim()).includes('External'))return['#71717a','#3f3f46','#fff'];return({person:['#fff','#64748b','#1e293b'],'software-system':['#1168bd','#0b4f91','#fff'],'software-system-instance':['#1168bd','#0b4f91','#fff'],container:['#438dd5','#25649e','#fff'],'container-instance':['#438dd5','#25649e','#fff'],component:['#85bbf0','#438dd5','#102a43'],'deployment-node':['#334155','#64748b','#fff'],'infrastructure-node':['#475569','#94a3b8','#fff']}[e.kind]||['#475569','#64748b','#fff'])}function nodesFor(v){const ids=[];for(const r of v.elements||[])if(elements.has(r.id)&&!ids.includes(r.id))ids.push(r.id);if(!ids.length)for(const rr of v.relationships||[]){const r=relationships.get(rr.id);if(r){if(elements.has(r.sourceId)&&!ids.includes(r.sourceId))ids.push(r.sourceId);if(elements.has(r.destinationId)&&!ids.includes(r.destinationId))ids.push(r.destinationId)}}return ids.map(id=>elements.get(id))}function layout(nodes){let cols=1;while(cols*cols<nodes.length&&cols<8)cols++;if(cols>4&&nodes.length<cols*(cols-1))cols--;return nodes.map((e,i)=>({e,x:80+(i%cols)*380,y:160+Math.floor(i/cols)*230,w:280,h:140,cols}))}function labelLines(value){if(value.length<=26)return[value];let cut=value.lastIndexOf(' ',26);if(cut<12)cut=26;const first=value.slice(0,cut),tail=value.slice(cut).trim(),second=tail.length>26?tail.slice(0,25)+'…':tail;return[first,second]}function edgePoints(a,b){const ax=a.x+140,ay=a.y+70,bx=b.x+140,by=b.y+70,dx=bx-ax,dy=by-ay,sx=Math.abs(dx)>0?140/Math.abs(dx):1e9,sy=Math.abs(dy)>0?70/Math.abs(dy):1e9,t=Math.min(sx,sy);return{sx:ax+dx*t,sy:ay+dy*t,dx:bx-dx*t,dy:by-dy*t}}function setVB(){svg.setAttribute('viewBox',`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`)}", output);
+    fputs("function render(){svg.replaceChildren();const defs=S('defs'),marker=S('marker',{id:'arrow',markerWidth:10,markerHeight:10,refX:9,refY:3,orient:'auto'});marker.append(S('path',{d:'M0,0 L0,6 L9,3 z',fill:'#64748b'}));defs.append(marker);svg.append(defs);const placed=layout(nodesFor(current)),byId=new Map(placed.map(x=>[x.e.id,x]));let cols=placed[0]?.cols||1,rows=Math.ceil(placed.length/cols);viewBox={x:0,y:0,w:cols*380+60,h:rows*230+170};for(const rr of current.relationships||[]){const r=relationships.get(rr.id),a=r&&byId.get(r.sourceId),b=r&&byId.get(r.destinationId);if(!a||!b||a===b)continue;const p=edgePoints(a,b),g=S('g',{class:'relationship','data-source':r.sourceId,'data-destination':r.destinationId,'data-order':rr.order||r.order||0});g.append(S('line',{x1:p.sx,y1:p.sy,x2:p.dx,y2:p.dy,stroke:'#64748b','stroke-width':3,'marker-end':'url(#arrow)'}));if(r.description)g.append(S('text',{x:(p.sx+p.dx)/2,y:(p.sy+p.dy)/2-9,'text-anchor':'middle',fill:'#cbd5e1','font-size':13,'paint-order':'stroke',stroke:'#0f172a','stroke-width':5},r.description.slice(0,70)));svg.append(g)}for(const n of placed){const[c,s,t]=palette(n.e),g=S('g',{class:'node','data-id':n.e.id,tabindex:0,role:'button'});g.append(S('rect',{x:n.x,y:n.y,width:n.w,height:n.h,rx:12,fill:c,stroke:s,'stroke-width':3}));const nameLines=labelLines(n.e.name);nameLines.forEach((line,index)=>g.append(S('text',{x:n.x+140,y:n.y+(nameLines.length>1?36+index*25:50),'text-anchor':'middle',fill:t,'font-size':18,'font-weight':700},line)));g.append(S('text',{x:n.x+140,y:n.y+91,'text-anchor':'middle',fill:t,'font-size':14,opacity:.92},`[${n.e.kind}]`));if(n.e.technology)g.append(S('text',{x:n.x+140,y:n.y+118,'text-anchor':'middle',fill:t,'font-size':13,opacity:.82},n.e.technology.slice(0,42)));g.addEventListener('click',()=>select(n.e.id));g.addEventListener('dblclick',()=>drill(n.e.id));g.addEventListener('keydown',e=>{if(e.key==='Enter')drill(n.e.id)});svg.append(g)}step=0;applyStep();setVB();$('status').textContent=`${placed.length} ${T.elements} · ${current.kind}`;filter()}", output);
     fputs("function select(id){const e=elements.get(id);$('detailTitle').textContent=e.name;$('detailKind').textContent=e.kind;$('detailDescription').textContent=e.description||'—';$('detailTechnology').textContent=e.technology||'—';$('detailTags').textContent=e.tags||'—';for(const n of svg.querySelectorAll('.node'))n.classList.toggle('dim',n.dataset.id!==id);for(const r of svg.querySelectorAll('.relationship')){const active=r.dataset.source===id||r.dataset.destination===id;r.classList.toggle('active',active);r.classList.toggle('dim',!active)}}function drill(id){const target=DATA.views.find(v=>v.scopeId===id);if(target){current=target;$('view').value=target.key;render()}}function filter(){const q=$('search').value.trim().toLowerCase();for(const n of svg.querySelectorAll('.node')){const e=elements.get(n.dataset.id),match=!q||[e.name,e.description,e.technology,e.tags].some(x=>(x||'').toLowerCase().includes(q));n.classList.toggle('match',!!q&&match);if(q)n.classList.toggle('dim',!match)}}", output);
     fputs("function applyStep(){const dynamic=current.kind==='dynamic',rels=[...svg.querySelectorAll('.relationship')];$('previous').disabled=!dynamic;$('next').disabled=!dynamic;if(!dynamic){for(const r of rels)r.classList.remove('dim','active');return}const orders=rels.map(r=>Number(r.dataset.order)||0).filter(Boolean).sort((a,b)=>a-b);if(!orders.length)return;if(step<0)step=0;if(step>=orders.length)step=orders.length-1;const active=orders[step];for(const r of rels){const yes=Number(r.dataset.order)===active;r.classList.toggle('active',yes);r.classList.toggle('dim',!yes)}}", output);
     fputs("$('view').addEventListener('change',()=>{current=DATA.views.find(v=>v.key===$('view').value)||DATA.views[0];render()});$('search').addEventListener('input',filter);$('fit').addEventListener('click',render);$('previous').addEventListener('click',()=>{step--;applyStep()});$('next').addEventListener('click',()=>{step++;applyStep()});svg.addEventListener('wheel',e=>{e.preventDefault();const factor=e.deltaY>0?1.12:.89,cx=viewBox.x+viewBox.w/2,cy=viewBox.y+viewBox.h/2;viewBox.w*=factor;viewBox.h*=factor;viewBox.x=cx-viewBox.w/2;viewBox.y=cy-viewBox.h/2;setVB()},{passive:false});svg.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,vx:viewBox.x,vy:viewBox.y};svg.setPointerCapture(e.pointerId)});svg.addEventListener('pointermove',e=>{if(!drag)return;viewBox.x=drag.vx-(e.clientX-drag.x)*viewBox.w/svg.clientWidth;viewBox.y=drag.vy-(e.clientY-drag.y)*viewBox.h/svg.clientHeight;setVB()});svg.addEventListener('pointerup',()=>drag=null);$('view').value=current.key;render();</script></body></html>\n", output);
