@@ -961,7 +961,7 @@ int sc_model_load(const char *path, sc_model *model, char *error, size_t error_s
         return result;
     }
     if ((uint64_t)status.st_size > SC_INPUT_LIMIT) {
-        set_error(error, error_size, "JSON input exceeds 16 MiB");
+        set_error(error, error_size, "source input exceeds 16 MiB");
         return -1;
     }
     data = synapse_read_file(path, SC_INPUT_LIMIT, &size);
@@ -974,6 +974,12 @@ int sc_model_load(const char *path, sc_model *model, char *error, size_t error_s
         free(data);
         set_error(error, error_size, "cannot hash input");
         return -1;
+    }
+    const char *extension = strrchr(path, '.');
+    if (extension && strcmp(extension, ".dsl") == 0) {
+        result = sc_model_from_structurizr_dsl(data, size, model, error, error_size);
+        free(data);
+        return result;
     }
     json_object *probe = parse_json_root(data, size, error, error_size);
     if (!probe) { free(data); return -1; }

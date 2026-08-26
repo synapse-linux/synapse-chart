@@ -1,8 +1,8 @@
 # Architecture
 
 ```text
-Structurizr workspace.json / .synchart
-                 │ bounded importer
+Structurizr workspace.json / safe-profile .dsl / .synchart
+                 │ bounded format-specific adapters
                  ▼
        synapse.chart.model/v1
                  │ deterministic layout
@@ -14,9 +14,12 @@ Structurizr workspace.json / .synchart
 ```
 
 The C17 process owns validation, normalization, layout and output publication.
-The C4 adapter preserves C4 element and view kinds rather than treating them as
-arbitrary nodes. Future chart adapters receive their own schema majors and
-normalize only at the downstream scene boundary.
+The C4 adapters preserve C4 element and view kinds rather than treating them as
+arbitrary nodes. The DSL adapter is line-, token-, depth- and count-bounded. It
+performs no includes, external resolution, plugin loading or execution; unsafe
+directives and unknown semantic statements fail closed. Ignored property/style
+blocks cannot affect commands or renderer code. Future chart adapters receive
+their own schema majors and normalize only at the downstream scene boundary.
 
 The interactive artifact embeds normalized model data plus fixed first-party
 CSS/JavaScript. It has no external resources or network capability. Untrusted

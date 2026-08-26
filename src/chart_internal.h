@@ -106,6 +106,8 @@ void sc_model_free(sc_model *model);
 int sc_model_load(const char *path, sc_model *model, char *error, size_t error_size);
 int sc_model_from_structurizr_json(const char *data, size_t size, sc_model *model,
                                   char *error, size_t error_size);
+int sc_model_from_structurizr_dsl(const char *data, size_t size, sc_model *model,
+                                  char *error, size_t error_size);
 int sc_model_from_normalized_json(const char *data, size_t size, sc_model *model,
                                   char *error, size_t error_size);
 char *sc_model_to_json(const sc_model *model, size_t *size_out);

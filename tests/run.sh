@@ -5,7 +5,9 @@ binary=${1:?binary path required}
 project=$(cd "$(dirname "$0")/.." && pwd)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-fixture=$(cd "$(dirname "$0")/fixtures" && pwd)/workspace.json
+fixture_dir=$(cd "$(dirname "$0")/fixtures" && pwd)
+fixture="$fixture_dir/workspace.json"
+dsl_fixture="$fixture_dir/workspace.dsl"
 
 [[ $($binary --version) == 'synapse-chart 0.1.0-alpha.1' ]]
 $binary --help | grep -Fq 'interactive-html'
@@ -21,6 +23,17 @@ assert j["kind"]=="c4"
 assert j["summary"]=={"elements":9,"relationships":3,"views":5}
 assert j["viewsByKind"]=={"system-context":1,"container":1,"component":1,"dynamic":1,"deployment":1}
 assert [v["key"] for v in j["views"]]==["SystemContext","Containers","Components","Runtime","Deployment"]
+'
+
+dsl_inspect=$($binary inspect "$dsl_fixture" --format json)
+printf '%s' "$dsl_inspect" | python -c '
+import json,sys
+j=json.load(sys.stdin)
+assert j["schema"]=="synapse.chart.inspect/v1"
+assert j["name"]=="Synapse DSL Fixture"
+assert j["summary"]=={"elements":7,"relationships":3,"views":5}
+assert j["viewsByKind"]=={"system-context":1,"container":1,"component":1,"dynamic":1,"deployment":1}
+assert [v["elements"] for v in j["views"]]==[2,3,3,3,2]
 '
 
 export SOURCE_DATE_EPOCH=1787732185
@@ -44,6 +57,27 @@ assert r['schema']=='synapse.chart.build/v1'
 assert r['sha256']==hashlib.sha256(open(bundle,'rb').read()).hexdigest()
 PY
 $binary inspect "$root/a.synchart" --format json | python -c 'import json,sys;j=json.load(sys.stdin);assert j["summary"]["views"]==5'
+$binary build "$dsl_fixture" --output "$root/dsl-a.synchart" --format json >/dev/null
+$binary build "$dsl_fixture" --output "$root/dsl-b.synchart" --format json >/dev/null
+cmp "$root/dsl-a.synchart" "$root/dsl-b.synchart"
+$binary export "$root/dsl-a.synchart" --artifact svg --view Components --output "$root/dsl.svg" >/dev/null
+grep -Fq 'Chart API' "$root/dsl.svg"
+cat >"$root/flat.dsl" <<'DSL'
+workspace "Flat IDs" "Explicit flat identifier mode." {
+  !identifiers flat
+  model {
+    system = softwareSystem "System" "Scope" {
+      console = container "Console" "UI" "C"
+    }
+  }
+  views {
+    container system "Containers" {
+      include *
+    }
+  }
+}
+DSL
+$binary inspect "$root/flat.dsl" --format json | python -c 'import json,sys;j=json.load(sys.stdin);assert j["summary"]=={"elements":2,"relationships":0,"views":1}'
 
 $binary export "$root/a.synchart" --artifact svg --view SystemContext --output "$root/context.svg" --format json >"$root/svg.json"
 $binary export "$root/a.synchart" --artifact interactive-html --view Containers --output "$root/chart.html" --format json >"$root/html.json"
@@ -105,7 +139,14 @@ bad=json.loads(json.dumps(src)); bad['model']['people'][0]['relationships'][0]['
 (root/'dangling.json').write_text(json.dumps(bad))
 dup=json.loads(json.dumps(src)); dup['model']['people'].append(dict(dup['model']['people'][0]))
 (root/'duplicate.json').write_text(json.dumps(dup))
-(root/'workspace.dsl').write_text('workspace "not JSON" {}\n')
+(root/'workspace.dsl').write_text('workspace "missing description" {}\n')
+(root/'include.dsl').write_text('workspace "x" "x" {\n!include remote.dsl\n}\n')
+(root/'script.dsl').write_text('workspace "x" "x" {\n!script unsafe.kts\n}\n')
+(root/'unknown.dsl').write_text('workspace "x" "x" {\nmodel {\nrun "command"\n}\n}\n')
+(root/'invalid-utf8.dsl').write_bytes(b'workspace "x" "x" {\n\xff\n}\n')
+(root/'long-line.dsl').write_text('workspace "x" "x" {\n'+'x'*17000+'\n}\n')
+(root/'deep.dsl').write_text('workspace "x" "x" {\n'+'properties {\n'*70+'}\n'*70+'}\n')
+(root/'many-tokens.dsl').write_text('workspace "x" "x" {\n'+' '.join('x' for _ in range(70))+'\n}\n')
 (root/'trailing.json').write_text(json.dumps(src)+' trailing')
 PY
 python - "$root/a.synchart" "$root/tampered.synchart" <<'PY'
@@ -116,7 +157,7 @@ model['name']='tampered'
 with zipfile.ZipFile(sys.argv[2],'w',compression=zipfile.ZIP_STORED) as out:
  out.writestr('manifest.json',manifest); out.writestr('model.json',json.dumps(model,separators=(',',':')))
 PY
-for bad in dangling.json duplicate.json workspace.dsl trailing.json tampered.synchart; do
+for bad in dangling.json duplicate.json workspace.dsl include.dsl script.dsl unknown.dsl invalid-utf8.dsl long-line.dsl deep.dsl many-tokens.dsl trailing.json tampered.synchart; do
   if $binary inspect "$root/$bad" --format json >/dev/null 2>&1; then
     echo "accepted hostile input: $bad" >&2; exit 1
   fi
@@ -129,6 +170,11 @@ if $binary export "$fixture" --artifact svg --view missing --output "$root/no.sv
 hostile="$root/input;touch PWNED.json"
 cp "$fixture" "$hostile"
 $binary inspect "$hostile" --format json >/dev/null
-[[ ! -e PWNED && ! -e "$root/PWNED" ]]
+hostile_dsl="$root/input;touch DSL-PWNED.dsl"
+cp "$dsl_fixture" "$hostile_dsl"
+$binary inspect "$hostile_dsl" --format json >/dev/null
+ln -s "$dsl_fixture" "$root/link.dsl"
+if $binary inspect "$root/link.dsl" >/dev/null 2>&1; then exit 1; fi
+[[ ! -e PWNED && ! -e DSL-PWNED && ! -e "$root/PWNED" && ! -e "$root/DSL-PWNED" ]]
 
 echo 'synapse-chart tests: PASS'

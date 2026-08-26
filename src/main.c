@@ -28,10 +28,10 @@ static void usage(FILE *output) {
           "  synapse-chart export INPUT --artifact svg|interactive-html --output FILE\n"
           "                       [--view KEY] [--format text|json]\n"
           "\n"
-          "INPUT is a bounded Structurizr workspace.json, a normalized\n"
-          "synapse.chart.model/v1 document, or a .synchart bundle. Outputs are\n"
-          "published atomically without overwrite. Structurizr DSL import is\n"
-          "planned but not claimed by this alpha.\n",
+          "INPUT is a bounded Structurizr workspace.json, safe-profile .dsl,\n"
+          "normalized synapse.chart.model/v1 document, or .synchart bundle.\n"
+          "Outputs are published atomically without overwrite. DSL includes,\n"
+          "scripts, plugins and external resolution are disabled.\n",
           output);
 }
 

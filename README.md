@@ -1,19 +1,26 @@
 # Synapse Chart
 
 Console-first, first-party chart compiler and renderer for Synapse. The first
-bounded slice imports Structurizr workspace JSON, normalizes C4 semantics,
-builds non-executable `.synchart` bundles, and exports static SVG or a portable
+bounded slice imports Structurizr workspace JSON or a safe direct DSL profile,
+normalizes C4 semantics, builds non-executable `.synchart` bundles, and exports
+static SVG or a portable
 offline interactive HTML viewer without PlantUML.
 
 ```bash
-synapse-chart inspect docs/c4/workspace.json --format json
-synapse-chart build docs/c4/workspace.json --output architecture.synchart
+synapse-chart inspect docs/c4/workspace.dsl --format json
+synapse-chart build docs/c4/workspace.dsl --output architecture.synchart
 synapse-chart view architecture.synchart --view SystemContext
 synapse-chart export architecture.synchart --view SystemContext \
   --artifact interactive-html --output architecture.html
 synapse-chart export architecture.synchart --view SystemContext \
   --artifact svg --output SystemContext.svg
 ```
+
+The direct DSL adapter is deliberately data-only. It rejects `!include`,
+`!script`, plugins and unknown model/view statements rather than reading another
+file, launching code or silently producing an incomplete model. Style and
+property blocks are bounded and skipped because Alpha 1 does not claim style
+parity.
 
 The interactive export provides view selection, pan/zoom, search, element
 information, relationship highlighting, dynamic-step navigation and C1→C2→C3
@@ -32,6 +39,9 @@ HTML artifact inside the caller-owned runtime directory and opens it through
 Implemented:
 
 - bounded Structurizr `workspace.json` import;
+- bounded direct `.dsl` safe profile for flat/hierarchical identifiers, people,
+  systems, containers, components, relationships, deployment instances and the
+  five supported view kinds;
 - Context, Container, Component, Dynamic and Deployment view inventories;
 - C4 typed model and deterministic grid layout;
 - `.synchart`, SVG and offline interactive-HTML output;
@@ -40,7 +50,8 @@ Implemented:
 
 Not yet claimed:
 
-- direct Structurizr DSL parsing;
+- complete Structurizr DSL compatibility, includes, macros, archetypes,
+  expressions or external resolution;
 - complete Structurizr styles, boundaries, manual vertices or automatic layout
   parity;
 - PNG/PDF/Sixel/TUI output;

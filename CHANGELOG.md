@@ -3,6 +3,8 @@
 ## Unreleased — 0.1.0-alpha.1
 
 - Add bounded Structurizr JSON import and typed C4 model.
+- Add direct safe-profile Structurizr DSL parsing with disabled includes,
+  scripts, plugins and external resolution.
 - Add deterministic non-executable `.synchart` bundles.
 - Add static SVG, self-contained interactive HTML export and private-runtime
   browser viewing through direct argv.
