@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Synapse Chart
+GenericName=Interactive Chart Viewer
+GenericName[it]=Visualizzatore grafici interattivi
+Comment=Open a verified interactive Synapse chart
+Comment[it]=Apre un grafico Synapse interattivo verificato
+TryExec=synapse-chart
+Exec=synapse-chart view %f
+Terminal=false
+MimeType=application/vnd.synapse.chart;
+Categories=Graphics;Viewer;
+Keywords=chart;diagram;c4;architecture;graph;
+Keywords[it]=grafico;diagramma;c4;architettura;grafo;

@@ -1,0 +1,31 @@
+# JSON contracts
+
+All schemas use exact major matching.
+
+## `synapse.chart.inspect/v1`
+
+Read-only model/view inventory. Includes `kind`, `sourceSha256`, aggregate
+counts, counts by C4 view kind and bounded view summaries.
+
+## `synapse.chart.build/v1`
+
+Receipt for an atomically published data-only `.synchart` bundle. Includes
+artifact kind, bytes, SHA-256 and view count; it does not echo the output path.
+
+## `synapse.chart.export/v1`
+
+Receipt for SVG or interactive-HTML publication. Includes artifact kind, view,
+bytes and SHA-256; it does not echo the output path.
+
+## `synapse.chart.bundle/v1`
+
+Manifest stored as `manifest.json` in `.synchart`. Alpha 1 permits exactly one
+additional member, `model.json`, with schema `synapse.chart.model/v1` and kind
+`c4`. `modelSha256` binds the normalized model bytes. Bundles contain no
+executable assets.
+
+## `synapse.chart.model/v1`
+
+Normalized C4 model containing bounded elements, relationships and typed views.
+Element IDs and relationship endpoints are validated globally. Views may only
+reference existing IDs. Unknown element/view kinds fail closed.

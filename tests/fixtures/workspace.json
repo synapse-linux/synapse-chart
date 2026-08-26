@@ -1,0 +1,101 @@
+{
+  "name": "Synapse Chart Fixture",
+  "description": "Bounded Structurizr JSON fixture",
+  "model": {
+    "people": [
+      {
+        "id": "p1",
+        "name": "Operator </script><script>alert(1)</script>",
+        "description": "Uses the system.",
+        "tags": "Element,Person",
+        "relationships": [
+          {"id":"r1","sourceId":"p1","destinationId":"s1","description":"Uses","technology":"HTTPS","tags":"Relationship"}
+        ]
+      }
+    ],
+    "softwareSystems": [
+      {
+        "id": "s1",
+        "name": "Synapse Platform",
+        "description": "System under study.",
+        "tags": "Element,Software System",
+        "containers": [
+          {
+            "id": "c1",
+            "name": "Chart CLI",
+            "description": "Imports and renders charts.",
+            "technology": "C17",
+            "tags": "Element,Container",
+            "relationships": [
+              {"id":"r2","sourceId":"c1","destinationId":"c2","description":"Publishes typed scenes","technology":"JSON","tags":"Relationship"}
+            ],
+            "components": [
+              {
+                "id": "cmp1",
+                "name": "Importer",
+                "description": "Validates bounded inputs.",
+                "technology": "json-c",
+                "tags": "Element,Component",
+                "relationships": [
+                  {"id":"r3","sourceId":"cmp1","destinationId":"cmp2","description":"Supplies normalized model","technology":"C API","tags":"Relationship"}
+                ]
+              },
+              {
+                "id": "cmp2",
+                "name": "Renderer",
+                "description": "Creates deterministic scenes.",
+                "technology": "C17/SVG",
+                "tags": "Element,Component"
+              }
+            ]
+          },
+          {
+            "id": "c2",
+            "name": "Interactive Viewer",
+            "description": "Displays offline interactive artifacts.",
+            "technology": "HTML/SVG",
+            "tags": "Element,Container"
+          }
+        ]
+      }
+    ],
+    "deploymentNodes": [
+      {
+        "id": "d1",
+        "name": "Developer workstation",
+        "description": "Offline rendering environment.",
+        "technology": "Linux",
+        "tags": "Element,Deployment Node",
+        "children": [
+          {
+            "id": "d2",
+            "name": "Native process",
+            "description": "Synapse Chart process.",
+            "technology": "x86-64",
+            "tags": "Element,Deployment Node",
+            "containerInstances": [
+              {"id":"ci1","containerId":"c1","tags":"Element,Container Instance"}
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "views": {
+    "systemContextViews": [
+      {"key":"SystemContext","title":"C1 System Context","softwareSystemId":"s1","elements":[{"id":"p1","x":0,"y":0},{"id":"s1","x":0,"y":0}],"relationships":[{"id":"r1"}]}
+    ],
+    "containerViews": [
+      {"key":"Containers","title":"C2 Containers","softwareSystemId":"s1","elements":[{"id":"c1","x":0,"y":0},{"id":"c2","x":0,"y":0}],"relationships":[{"id":"r2"}]}
+    ],
+    "componentViews": [
+      {"key":"Components","title":"C3 Components","containerId":"c1","elements":[{"id":"cmp1","x":0,"y":0},{"id":"cmp2","x":0,"y":0}],"relationships":[{"id":"r3"}]}
+    ],
+    "dynamicViews": [
+      {"key":"Runtime","title":"Dynamic Runtime","elements":[],"relationships":[{"id":"r2","order":1}]}
+    ],
+    "deploymentViews": [
+      {"key":"Deployment","title":"Deployment View","environment":"Development","elements":[{"id":"d1","x":0,"y":0},{"id":"d2","x":0,"y":0},{"id":"ci1","x":0,"y":0}],"relationships":[]}
+    ]
+  }
+}

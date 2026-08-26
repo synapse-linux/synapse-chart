@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.synapse.chart">
+    <comment>Synapse interactive chart bundle</comment>
+    <comment xml:lang="it">Bundle grafico interattivo Synapse</comment>
+    <glob pattern="*.synchart" weight="80"/>
+  </mime-type>
+</mime-info>
