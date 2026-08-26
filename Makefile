@@ -23,6 +23,9 @@ CORE_CFLAGS = -I$(CORE_ROOT)$(PREFIX)/include
 CORE_LIBS = -L$(CORE_ROOT)$(LIBDIR) -lsynapse-core
 TEST_ENV = LD_LIBRARY_PATH=$(CORE_ROOT)$(LIBDIR)
 endif
+CORE_REPRO_FLAGS = $(if $(strip $(CORE_ROOT)),-ffile-prefix-map=$(abspath $(CORE_ROOT))=core \
+	-fdebug-prefix-map=$(abspath $(CORE_ROOT))=core \
+	-fmacro-prefix-map=$(abspath $(CORE_ROOT))=core,)
 
 CPPFLAGS ?=
 CFLAGS ?=
@@ -44,7 +47,7 @@ $(BUILD_DIR):
 
 $(BUILD_DIR)/%.o: src/%.c src/chart_internal.h | $(BUILD_DIR)
 	$(CC) $(BASE_CPPFLAGS) $(CPPFLAGS) $(BASE_CFLAGS) $(CFLAGS) $(REPRO_FLAGS) \
-		$(CORE_CFLAGS) $(shell $(PKG_CONFIG) --cflags $(PKGS)) -c -o "$@" "$<"
+		$(CORE_REPRO_FLAGS) $(CORE_CFLAGS) $(shell $(PKG_CONFIG) --cflags $(PKGS)) -c -o "$@" "$<"
 
 $(TARGET): $(OBJECTS)
 	$(CC) -o "$@" $(OBJECTS) $(BASE_LDFLAGS) $(LDFLAGS) $(CORE_LIBS) \
