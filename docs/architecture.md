@@ -1,16 +1,16 @@
 # Architecture
 
 ```text
-Structurizr workspace.json / safe-profile .dsl / .synchart
-                 │ bounded format-specific adapters
-                 ▼
-       synapse.chart.model/v1
-                 │ deterministic layout
-                 ▼
-            typed scene
-       ┌─────────┼──────────┐
-       ▼         ▼          ▼
- native C TUI  static SVG  interactive HTML
+Structurizr JSON/DSL/.synchart     synapse.knowledge.graph/v1
+              │                                 │
+       typed C4 adapter                 typed knowledge adapter
+              └──────────────┬──────────────────┘
+                             ▼
+                     downstream scene
+                    grid / force layout
+                  ┌──────────┼──────────┐
+                  ▼          ▼          ▼
+            native C TUI  static SVG  interactive HTML
 ```
 
 The C17 process owns validation, normalization, layout and output publication.
@@ -19,9 +19,10 @@ arbitrary nodes. A downstream `sc_scene` projection carries bounded presentation
 nodes, edges, semantic styles and geometry to the SVG and native TUI renderers.
 It is not a replacement domain model: future chart families retain distinct
 typed schemas and only map into the shared scene after their own validation.
-The interactive HTML renderer still consumes the normalized C4 projection in
-this slice; moving it behind the same scene boundary is the next renderer gate.
-The DSL adapter is line-, token-, depth- and count-bounded. It
+The existing multi-view C4 HTML renderer still consumes its normalized C4
+projection so view switching and drill-down remain unchanged. The knowledge
+HTML renderer consumes the downstream scene directly. The DSL adapter is line-,
+token-, depth- and count-bounded. It
 performs no includes, external resolution, plugin loading or execution; unsafe
 directives and unknown semantic statements fail closed. Ignored property/style
 blocks cannot affect commands or renderer code. Future chart adapters receive
@@ -39,6 +40,14 @@ first-party CSS/JavaScript. It has no external resources or network capability.
 Untrusted model strings reach SVG as escaped XML and the browser DOM as
 `textContent`. Generated presentation is not an authority for editing sources.
 
-A `.synchart` bundle is a compiled, non-executable interchange artifact. It is
-strictly read: only regular `manifest.json` and `model.json` entries are allowed;
-duplicates, unknown schemas and unexpected entries fail closed.
+A `.synchart` bundle is a compiled, non-executable C4 interchange artifact. It
+is strictly read: only regular `manifest.json` and `model.json` entries are
+allowed; duplicates, unknown schemas and unexpected entries fail closed.
+Knowledge graphs remain derived JSON in this phase and cannot be built into a
+`.synchart` bundle.
+
+Knowledge force layout is deterministic and iteration-bounded. It uses a stable
+node order, fixed sunflower initialization, bounded repulsion/attraction and
+coordinate clamps for up to 512 nodes. Larger graphs use a deterministic grid
+fallback rather than unbounded quadratic work. The renderer never reads a vault
+or executes `.obsidian` content.

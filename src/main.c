@@ -30,7 +30,8 @@ static void usage(FILE *output) {
           "                       [--view KEY] [--format text|json]\n"
           "\n"
           "INPUT is a bounded Structurizr workspace.json, safe-profile .dsl,\n"
-          "normalized synapse.chart.model/v1 document, or .synchart bundle.\n"
+          "normalized synapse.chart.model/v1 document, .synchart bundle, or\n"
+          "synapse.knowledge.graph/v1 document. Build accepts C4 inputs only.\n"
           "Outputs are published atomically without overwrite. DSL includes,\n"
           "scripts, plugins and external resolution are disabled.\n",
           output);
@@ -50,6 +51,35 @@ static int load_model(const char *input, sc_model *model) {
         return -1;
     }
     return 0;
+}
+
+static int try_knowledge(const char *input, sc_knowledge_graph *graph,
+                         char *error, size_t error_size) {
+    sc_knowledge_graph_init(graph);
+    return sc_knowledge_graph_try_load(input, graph, error, error_size);
+}
+
+static int knowledge_scene(const sc_knowledge_graph *graph, sc_scene *scene, int force,
+                           char *error, size_t error_size) {
+    sc_scene_init(scene);
+    if (sc_scene_build_knowledge(graph, scene, error, error_size) != 0) return -1;
+    if (force && sc_scene_layout_force(scene, 280, 140, error, error_size) != 0) {
+        sc_scene_free(scene);
+        return -1;
+    }
+    return 0;
+}
+
+static void output_knowledge_inspect(const sc_knowledge_graph *graph,
+                                     output_format format) {
+    if (format == OUTPUT_JSON) {
+        printf("{\"schema\":\"synapse.chart.inspect/v1\",\"kind\":\"knowledge-graph\",\"name\":\"Knowledge Graph\",\"sourceSha256\":\"%s\",\"summary\":{\"nodes\":%zu,\"edges\":%zu,\"unresolved\":%zu},\"views\":[{\"key\":\"global\",\"title\":\"Knowledge Graph\",\"kind\":\"knowledge-graph\",\"elements\":%zu,\"relationships\":%zu}]}\n",
+               graph->vault_sha256, graph->node_count, graph->edge_count,
+               graph->unresolved_count, graph->node_count, graph->edge_count);
+    } else {
+        printf("Knowledge Graph\nKnowledge model: %zu notes, %zu edges, %zu unresolved\n",
+               graph->node_count, graph->edge_count, graph->unresolved_count);
+    }
 }
 
 static void output_inspect(const sc_model *model, output_format format) {
@@ -104,6 +134,21 @@ static int command_inspect(int argc, char **argv) {
             if (parse_format(argv[++i], &format) != 0) return 2;
         } else return 2;
     }
+    sc_knowledge_graph knowledge;
+    char knowledge_error[512] = {0};
+    int knowledge_result = try_knowledge(input, &knowledge, knowledge_error,
+                                         sizeof(knowledge_error));
+    if (knowledge_result == 0) {
+        output_knowledge_inspect(&knowledge, format);
+        sc_knowledge_graph_free(&knowledge);
+        return 0;
+    }
+    if (knowledge_result < 0) {
+        fprintf(stderr, "synapse-chart: %s\n",
+                knowledge_error[0] ? knowledge_error : "invalid knowledge graph");
+        sc_knowledge_graph_free(&knowledge);
+        return 1;
+    }
     sc_model model;
     sc_model_init(&model);
     if (load_model(input, &model) != 0) { sc_model_free(&model); return 1; }
@@ -124,6 +169,21 @@ static int command_build(int argc, char **argv) {
         } else return 2;
     }
     if (!output || !*output) return 2;
+    sc_knowledge_graph knowledge;
+    char knowledge_error[512] = {0};
+    int knowledge_result = try_knowledge(input, &knowledge, knowledge_error,
+                                         sizeof(knowledge_error));
+    if (knowledge_result == 0) {
+        fprintf(stderr, "synapse-chart: knowledge graph bundles are not implemented\n");
+        sc_knowledge_graph_free(&knowledge);
+        return 1;
+    }
+    if (knowledge_result < 0) {
+        fprintf(stderr, "synapse-chart: %s\n",
+                knowledge_error[0] ? knowledge_error : "invalid knowledge graph");
+        sc_knowledge_graph_free(&knowledge);
+        return 1;
+    }
     sc_model model;
     sc_model_init(&model);
     if (load_model(input, &model) != 0) { sc_model_free(&model); return 1; }
@@ -259,6 +319,45 @@ static int command_view(int argc, char **argv) {
             if (parse_format(argv[++i], &format) != 0) return 2;
         } else return 2;
     }
+    sc_knowledge_graph knowledge;
+    char knowledge_error[512] = {0};
+    int knowledge_result = try_knowledge(input, &knowledge, knowledge_error,
+                                         sizeof(knowledge_error));
+    if (knowledge_result == 0) {
+        if (view_key) {
+            fprintf(stderr, "synapse-chart: knowledge graph has only the global view\n");
+            sc_knowledge_graph_free(&knowledge);
+            return 1;
+        }
+        sc_scene scene;
+        char error[512] = {0};
+        size_t size = 0;
+        char *html = NULL;
+        if (knowledge_scene(&knowledge, &scene, 1, error, sizeof(error)) == 0)
+            html = sc_render_scene_interactive_html(&scene, &size, error, sizeof(error));
+        else sc_scene_init(&scene);
+        char hash[65];
+        if (!html || sc_sha256_hex(html, size, hash) != 0
+            || open_interactive(html, size, hash, error, sizeof(error)) != 0) {
+            fprintf(stderr, "synapse-chart: %s\n",
+                    error[0] ? error : "cannot open knowledge graph viewer");
+            free(html); sc_scene_free(&scene); sc_knowledge_graph_free(&knowledge);
+            return 1;
+        }
+        free(html); sc_scene_free(&scene);
+        if (format == OUTPUT_JSON)
+            printf("{\"schema\":\"synapse.chart.view/v1\",\"kind\":\"knowledge-graph\",\"view\":\"global\",\"bytes\":%zu,\"sha256\":\"%s\",\"opened\":true}\n",
+                   size, hash);
+        else puts("interactive knowledge graph opened: global");
+        sc_knowledge_graph_free(&knowledge);
+        return 0;
+    }
+    if (knowledge_result < 0) {
+        fprintf(stderr, "synapse-chart: %s\n",
+                knowledge_error[0] ? knowledge_error : "invalid knowledge graph");
+        sc_knowledge_graph_free(&knowledge);
+        return 1;
+    }
     sc_model model;
     sc_model_init(&model);
     if (load_model(input, &model) != 0) { sc_model_free(&model); return 1; }
@@ -288,6 +387,33 @@ static int command_tui(int argc, char **argv) {
     for (int i = 3; i < argc; i++) {
         if (strcmp(argv[i], "--view") == 0 && i + 1 < argc) view_key = argv[++i];
         else return 2;
+    }
+    sc_knowledge_graph knowledge;
+    char knowledge_error[512] = {0};
+    int knowledge_result = try_knowledge(input, &knowledge, knowledge_error,
+                                         sizeof(knowledge_error));
+    if (knowledge_result == 0) {
+        if (view_key) {
+            fprintf(stderr, "synapse-chart: knowledge graph has only the global view\n");
+            sc_knowledge_graph_free(&knowledge);
+            return 1;
+        }
+        sc_scene scene;
+        char error[512] = {0};
+        int result = knowledge_scene(&knowledge, &scene, 0, error, sizeof(error));
+        if (result == 0) result = sc_run_scene_tui(&scene, error, sizeof(error));
+        if (result != 0)
+            fprintf(stderr, "synapse-chart: %s\n",
+                    error[0] ? error : "knowledge graph TUI failed");
+        sc_scene_free(&scene);
+        sc_knowledge_graph_free(&knowledge);
+        return result == 0 ? 0 : 1;
+    }
+    if (knowledge_result < 0) {
+        fprintf(stderr, "synapse-chart: %s\n",
+                knowledge_error[0] ? knowledge_error : "invalid knowledge graph");
+        sc_knowledge_graph_free(&knowledge);
+        return 1;
     }
     sc_model model;
     sc_model_init(&model);
@@ -323,6 +449,64 @@ static int command_export(int argc, char **argv) {
         } else return 2;
     }
     if (!output || !artifact) return 2;
+    sc_knowledge_graph knowledge;
+    char knowledge_error[512] = {0};
+    int knowledge_result = try_knowledge(input, &knowledge, knowledge_error,
+                                         sizeof(knowledge_error));
+    if (knowledge_result == 0) {
+        if (view_key) {
+            fprintf(stderr, "synapse-chart: knowledge graph has only the global view\n");
+            sc_knowledge_graph_free(&knowledge);
+            return 1;
+        }
+        sc_scene scene;
+        char error[512] = {0};
+        size_t artifact_size = 0;
+        char *artifact_data = NULL;
+        if (knowledge_scene(&knowledge, &scene, 1, error, sizeof(error)) == 0) {
+            if (strcmp(artifact, "svg") == 0)
+                artifact_data = sc_render_scene_svg(&scene, &artifact_size,
+                                                    error, sizeof(error));
+            else if (strcmp(artifact, "interactive-html") == 0)
+                artifact_data = sc_render_scene_interactive_html(&scene, &artifact_size,
+                                                                 error, sizeof(error));
+            else {
+                fprintf(stderr, "synapse-chart: unsupported artifact type\n");
+                sc_scene_free(&scene); sc_knowledge_graph_free(&knowledge);
+                return 2;
+            }
+        } else sc_scene_init(&scene);
+        if (!artifact_data || sc_publish_file(output, artifact_data, artifact_size, 0644,
+                                              error, sizeof(error)) != 0) {
+            fprintf(stderr, "synapse-chart: %s\n",
+                    error[0] ? error : "knowledge graph render failed");
+            free(artifact_data); sc_scene_free(&scene);
+            sc_knowledge_graph_free(&knowledge);
+            return 1;
+        }
+        char hash[65];
+        if (sc_sha256_hex(artifact_data, artifact_size, hash) != 0) {
+            free(artifact_data); sc_scene_free(&scene);
+            sc_knowledge_graph_free(&knowledge);
+            return 1;
+        }
+        free(artifact_data); sc_scene_free(&scene);
+        if (format == OUTPUT_JSON) {
+            fputs("{\"schema\":\"synapse.chart.export/v1\",\"kind\":\"knowledge-graph\",\"artifact\":", stdout);
+            synapse_json_string(stdout, artifact);
+            printf(",\"view\":\"global\",\"bytes\":%zu,\"sha256\":\"%s\"}\n",
+                   artifact_size, hash);
+        } else printf("%s: %zu bytes, sha256 %s, view global\n",
+                      artifact, artifact_size, hash);
+        sc_knowledge_graph_free(&knowledge);
+        return 0;
+    }
+    if (knowledge_result < 0) {
+        fprintf(stderr, "synapse-chart: %s\n",
+                knowledge_error[0] ? knowledge_error : "invalid knowledge graph");
+        sc_knowledge_graph_free(&knowledge);
+        return 1;
+    }
     sc_model model;
     sc_model_init(&model);
     if (load_model(input, &model) != 0) { sc_model_free(&model); return 1; }

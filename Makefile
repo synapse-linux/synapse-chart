@@ -12,6 +12,7 @@ BASE_CPPFLAGS = -D_FORTIFY_SOURCE=3 -DSYNAPSE_CHART_VERSION='"$(VERSION)"'
 BASE_CFLAGS = -O2 -g -std=c17 -Wall -Wextra -Wpedantic -Werror -fstack-protector-strong -fPIE -march=x86-64 -mtune=generic
 BASE_LDFLAGS = -Wl,-z,relro,-z,now -pie
 PKGS = json-c libarchive libcrypto ncursesw
+MATH_LIBS = -lm
 
 CORE_ROOT ?=
 ifeq ($(strip $(CORE_ROOT)),)
@@ -31,7 +32,7 @@ CPPFLAGS ?=
 CFLAGS ?=
 LDFLAGS ?=
 LDLIBS ?=
-SOURCES = src/main.c src/model.c src/dsl.c src/scene.c src/render.c src/tui.c
+SOURCES = src/main.c src/model.c src/dsl.c src/knowledge.c src/scene.c src/render.c src/tui.c
 OBJECTS = $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 TARGET = $(BUILD_DIR)/synapse-chart
 REPRO_FLAGS = -ffile-prefix-map=$(abspath $(BUILD_DIR))=build \
@@ -51,7 +52,7 @@ $(BUILD_DIR)/%.o: src/%.c src/chart_internal.h | $(BUILD_DIR)
 
 $(TARGET): $(OBJECTS)
 	$(CC) -o "$@" $(OBJECTS) $(BASE_LDFLAGS) $(LDFLAGS) $(CORE_LIBS) \
-		$(shell $(PKG_CONFIG) --libs $(PKGS)) $(LDLIBS)
+		$(shell $(PKG_CONFIG) --libs $(PKGS)) $(MATH_LIBS) $(LDLIBS)
 
 test: $(TARGET)
 	$(TEST_ENV) ./tests/run.sh "$(abspath $(TARGET))"

@@ -109,6 +109,7 @@ typedef enum {
     SC_SCENE_STYLE_GROUP,
     SC_SCENE_STYLE_INFRASTRUCTURE,
     SC_SCENE_STYLE_EXTERNAL,
+    SC_SCENE_STYLE_NOTE,
     SC_SCENE_STYLE_NEUTRAL
 } sc_scene_style;
 
@@ -150,6 +151,30 @@ typedef struct {
 } sc_scene;
 
 typedef struct {
+    char *id;
+    char *title;
+    char *tags;
+    char source_sha256[65];
+    size_t source_bytes;
+} sc_knowledge_node;
+
+typedef struct {
+    size_t source_index;
+    size_t destination_index;
+    size_t count;
+    char label[48];
+} sc_knowledge_edge;
+
+typedef struct {
+    char vault_sha256[65];
+    sc_knowledge_node *nodes;
+    size_t node_count;
+    sc_knowledge_edge *edges;
+    size_t edge_count;
+    size_t unresolved_count;
+} sc_knowledge_graph;
+
+typedef struct {
     int node_width;
     int node_height;
     int gap_x;
@@ -183,6 +208,15 @@ int sc_scene_build_c4(const sc_model *model, const sc_view *view, sc_scene *scen
 int sc_scene_layout_grid(sc_scene *scene, const sc_grid_layout *layout,
                          size_t *columns_out, size_t *rows_out,
                          char *error, size_t error_size);
+int sc_scene_layout_force(sc_scene *scene, int node_width, int node_height,
+                          char *error, size_t error_size);
+
+void sc_knowledge_graph_init(sc_knowledge_graph *graph);
+void sc_knowledge_graph_free(sc_knowledge_graph *graph);
+int sc_knowledge_graph_try_load(const char *path, sc_knowledge_graph *graph,
+                                char *error, size_t error_size);
+int sc_scene_build_knowledge(const sc_knowledge_graph *graph, sc_scene *scene,
+                             char *error, size_t error_size);
 
 int sc_bundle_write(const char *path, const sc_model *model, const char *model_json,
                     size_t model_size, char *error, size_t error_size);
@@ -192,9 +226,14 @@ int sc_sha256_hex(const void *data, size_t size, char out[65]);
 
 char *sc_render_svg(const sc_model *model, const sc_view *view, size_t *size_out,
                     char *error, size_t error_size);
+char *sc_render_scene_svg(const sc_scene *scene, size_t *size_out,
+                          char *error, size_t error_size);
+char *sc_render_scene_interactive_html(const sc_scene *scene, size_t *size_out,
+                                       char *error, size_t error_size);
 char *sc_render_interactive_html(const sc_model *model, const char *initial_view,
                                  size_t *size_out, char *error, size_t error_size);
 int sc_run_tui(const sc_model *model, const sc_view *initial_view,
                char *error, size_t error_size);
+int sc_run_scene_tui(sc_scene *scene, char *error, size_t error_size);
 
 #endif

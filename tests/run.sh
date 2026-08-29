@@ -8,6 +8,7 @@ trap 'rm -rf "$root"' EXIT
 fixture_dir=$(cd "$(dirname "$0")/fixtures" && pwd)
 fixture="$fixture_dir/workspace.json"
 dsl_fixture="$fixture_dir/workspace.dsl"
+knowledge_fixture="$fixture_dir/knowledge-graph.json"
 
 [[ $($binary --version) == 'synapse-chart 0.1.0-alpha.1' ]]
 $binary --help | grep -Fq 'interactive-html'
@@ -97,6 +98,7 @@ import hashlib,json,sys
 svg,html,sr,hr=sys.argv[1:]
 s=open(svg,encoding='utf-8').read(); h=open(html,encoding='utf-8').read()
 assert s.startswith('<?xml') and '<svg ' in s and 'C1 System Context' in s
+assert hashlib.sha256(open(svg,'rb').read()).hexdigest()=='575fa1900bf5fe1fac7d061cd47f057741a01951f32daf3b72591447d2930585'
 assert '<script>alert(1)</script>' not in s and '&lt;/script&gt;' in s
 assert '<!doctype html>' in h and 'synapse.chart.model/v1' in h
 assert 'pointerdown' in h and 'dblclick' in h and 'relationships' in h
@@ -119,6 +121,53 @@ PY
   node --check "$root/chart.js" >/dev/null
 fi
 
+# A typed Synapse Knowledge graph uses the shared scene without flattening C4.
+$binary inspect "$knowledge_fixture" --format json >"$root/knowledge-inspect.json"
+$binary export "$knowledge_fixture" --artifact svg --output "$root/knowledge-a.svg" --format json >"$root/knowledge-svg.json"
+$binary export "$knowledge_fixture" --artifact svg --output "$root/knowledge-b.svg" >/dev/null
+$binary export "$knowledge_fixture" --artifact interactive-html --output "$root/knowledge-a.html" --format json >"$root/knowledge-html.json"
+$binary export "$knowledge_fixture" --artifact interactive-html --output "$root/knowledge-b.html" >/dev/null
+cmp "$root/knowledge-a.svg" "$root/knowledge-b.svg"
+cmp "$root/knowledge-a.html" "$root/knowledge-b.html"
+python - "$root/knowledge-inspect.json" "$root/knowledge-a.svg" "$root/knowledge-a.html" \
+         "$root/knowledge-svg.json" "$root/knowledge-html.json" <<'PY'
+import hashlib,json,re,sys
+inspect_path,svg_path,html_path,svg_receipt,html_receipt=sys.argv[1:]
+i=json.load(open(inspect_path))
+assert i['schema']=='synapse.chart.inspect/v1' and i['kind']=='knowledge-graph'
+assert i['summary']=={'nodes':5,'edges':4,'unresolved':2}
+assert i['views']==[{'key':'global','title':'Knowledge Graph','kind':'knowledge-graph','elements':5,'relationships':4}]
+s=open(svg_path,encoding='utf-8').read(); h=open(html_path,encoding='utf-8').read()
+assert s.startswith('<?xml') and 'Knowledge Graph' in s
+assert all(value in s for value in ('Architecture.md','Home.md','docs/Guide.md'))
+positions=re.findall(r'<rect x="(\d+)" y="(\d+)" width="280" height="140"',s)
+assert len(positions)==5 and len(set(positions))==5
+assert 'synapse.chart.scene/v1' in h and 'Synapse Knowledge Graph' in h
+assert 'pointerdown' in h and 'Search notes' in h and "textContent" in h
+assert '<script src=' not in h and 'https://' not in h
+assert 'fetch(' not in h and 'XMLHttpRequest' not in h
+assert 'eval(' not in h and 'innerHTML' not in h
+for path,receipt in ((svg_path,svg_receipt),(html_path,html_receipt)):
+ data=open(path,'rb').read(); r=json.load(open(receipt))
+ assert r['schema']=='synapse.chart.export/v1' and r['kind']=='knowledge-graph'
+ assert r['view']=='global' and r['sha256']==hashlib.sha256(data).hexdigest()
+PY
+if command -v node >/dev/null; then
+  python - "$root/knowledge-a.html" "$root/knowledge.js" <<'PY'
+import sys
+text=open(sys.argv[1],encoding='utf-8').read()
+script=text.split('<script>',1)[1].split('</script>',1)[0]
+open(sys.argv[2],'w',encoding='utf-8').write(script)
+PY
+  node --check "$root/knowledge.js" >/dev/null
+fi
+if $binary build "$knowledge_fixture" --output "$root/knowledge.synchart" >/dev/null 2>&1; then
+  echo 'built unsupported knowledge bundle' >&2; exit 1
+fi
+if $binary export "$knowledge_fixture" --artifact svg --view global --output "$root/no-knowledge-view.svg" >/dev/null 2>&1; then
+  echo 'accepted explicit C4 view selector for knowledge graph' >&2; exit 1
+fi
+
 # Interactive view publishes only to the private runtime directory and uses direct argv.
 mkdir -m 0700 "$root/runtime" "$root/bin"
 cat >"$root/bin/xdg-open" <<'SH'
@@ -133,6 +182,12 @@ view_path=$(<"$root/view.log")
 [[ $view_path == "$root/runtime/synapse-chart/"*.html ]]
 [[ $(stat -c %a "$view_path") == 600 ]]
 grep -Fq '<!doctype html>' "$view_path"
+knowledge_view=$(PATH="$root/bin:/usr/bin" XDG_RUNTIME_DIR="$root/runtime" SYNAPSE_TEST_VIEW_LOG="$root/knowledge-view.log" \
+  $binary view "$knowledge_fixture" --format json)
+printf '%s' "$knowledge_view" | python -c 'import json,sys;j=json.load(sys.stdin);assert j["schema"]=="synapse.chart.view/v1" and j["kind"]=="knowledge-graph" and j["view"]=="global" and j["opened"] is True'
+knowledge_view_path=$(<"$root/knowledge-view.log")
+[[ $knowledge_view_path == "$root/runtime/synapse-chart/"*.html ]]
+grep -Fq 'synapse.chart.scene/v1' "$knowledge_view_path"
 
 # The native C TUI is browser-independent, terminal-bound and navigable.
 python - "$fixture" "$root/tui-control.json" <<'PY'
@@ -170,12 +225,24 @@ PY
     script -qfec "stty cols 72 rows 20; '$binary' tui '$root/a.synchart' --view Runtime" \
     /dev/null >"$root/tui-dynamic.log" 2>&1
   grep -aFq 'Runtime' "$root/tui-dynamic.log"
+  printf 'q' | LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=xterm-256color \
+    script -qfec "stty cols 120 rows 36; '$binary' tui '$knowledge_fixture'" \
+    /dev/null >"$root/tui-knowledge.log" 2>&1
+  grep -aFq 'Knowledge Graph' "$root/tui-knowledge.log"
+  grep -aFq 'Knowledge Home' "$root/tui-knowledge.log"
+  printf 'q' | LANG=it_IT.UTF-8 LC_ALL=it_IT.UTF-8 TERM=xterm-256color \
+    script -qfec "stty cols 120 rows 36; '$binary' tui '$knowledge_fixture'" \
+    /dev/null >"$root/tui-knowledge-it.log" 2>&1
+  cmp "$root/tui-knowledge.log" "$root/tui-knowledge-it.log"
 fi
 if $binary tui "$root/a.synchart" </dev/null >"$root/tui-no-terminal.out" \
      2>"$root/tui-no-terminal.err"; then
   echo 'native TUI accepted non-terminal input' >&2; exit 1
 fi
 grep -Fq 'requires an interactive terminal' "$root/tui-no-terminal.err"
+if $binary tui "$knowledge_fixture" </dev/null >/dev/null 2>&1; then
+  echo 'knowledge TUI accepted non-terminal input' >&2; exit 1
+fi
 if $binary tui "$root/a.synchart" --view missing </dev/null >/dev/null 2>&1; then
   echo 'native TUI accepted missing view' >&2; exit 1
 fi
@@ -189,9 +256,9 @@ if $binary build "$fixture" --output "$root/a.synchart" >/dev/null 2>&1; then
 fi
 
 # Hostile model inputs fail closed.
-python - "$fixture" "$root" <<'PY'
+python - "$fixture" "$knowledge_fixture" "$root" <<'PY'
 import json,pathlib,sys
-src=json.load(open(sys.argv[1])); root=pathlib.Path(sys.argv[2])
+src=json.load(open(sys.argv[1])); knowledge=json.load(open(sys.argv[2])); root=pathlib.Path(sys.argv[3])
 bad=json.loads(json.dumps(src)); bad['model']['people'][0]['relationships'][0]['destinationId']='missing'
 (root/'dangling.json').write_text(json.dumps(bad))
 dup=json.loads(json.dumps(src)); dup['model']['people'].append(dict(dup['model']['people'][0]))
@@ -205,6 +272,16 @@ dup=json.loads(json.dumps(src)); dup['model']['people'].append(dict(dup['model']
 (root/'deep.dsl').write_text('workspace "x" "x" {\n'+'properties {\n'*70+'}\n'*70+'}\n')
 (root/'many-tokens.dsl').write_text('workspace "x" "x" {\n'+' '.join('x' for _ in range(70))+'\n}\n')
 (root/'trailing.json').write_text(json.dumps(src)+' trailing')
+wrong=json.loads(json.dumps(knowledge)); wrong['summary']['nodes']+=1
+(root/'knowledge-wrong-count.json').write_text(json.dumps(wrong))
+dangling=json.loads(json.dumps(knowledge)); dangling['edges'][0]['destination']='missing.md'
+(root/'knowledge-dangling.json').write_text(json.dumps(dangling))
+traversal=json.loads(json.dumps(knowledge)); traversal['nodes'][0]['id']='../Escape.md'
+(root/'knowledge-traversal.json').write_text(json.dumps(traversal))
+duplicate=json.loads(json.dumps(knowledge)); duplicate['nodes'][1]['id']=duplicate['nodes'][0]['id']
+(root/'knowledge-duplicate.json').write_text(json.dumps(duplicate))
+hostile=json.loads(json.dumps(knowledge)); hostile['nodes'][1]['title']='</script><img src=x onerror=alert(1)>'
+(root/'knowledge-hostile.json').write_text(json.dumps(hostile,separators=(',',':')))
 PY
 python - "$root/a.synchart" "$root/tampered.synchart" <<'PY'
 import json,sys,zipfile
@@ -214,11 +291,16 @@ model['name']='tampered'
 with zipfile.ZipFile(sys.argv[2],'w',compression=zipfile.ZIP_STORED) as out:
  out.writestr('manifest.json',manifest); out.writestr('model.json',json.dumps(model,separators=(',',':')))
 PY
-for bad in dangling.json duplicate.json workspace.dsl include.dsl script.dsl unknown.dsl invalid-utf8.dsl long-line.dsl deep.dsl many-tokens.dsl trailing.json tampered.synchart; do
+for bad in dangling.json duplicate.json workspace.dsl include.dsl script.dsl unknown.dsl invalid-utf8.dsl long-line.dsl deep.dsl many-tokens.dsl trailing.json tampered.synchart knowledge-wrong-count.json knowledge-dangling.json knowledge-traversal.json knowledge-duplicate.json; do
   if $binary inspect "$root/$bad" --format json >/dev/null 2>&1; then
     echo "accepted hostile input: $bad" >&2; exit 1
   fi
 done
+$binary export "$root/knowledge-hostile.json" --artifact interactive-html --output "$root/knowledge-hostile.html" >/dev/null
+grep -Fq '\u003c/script\u003e\u003cimg src=x onerror=alert(1)\u003e' "$root/knowledge-hostile.html"
+if grep -Fq '</script><img src=x onerror=alert(1)>' "$root/knowledge-hostile.html"; then exit 1; fi
+ln -s "$knowledge_fixture" "$root/knowledge-link.json"
+if $binary inspect "$root/knowledge-link.json" >/dev/null 2>&1; then exit 1; fi
 if $binary inspect "$fixture" --format yaml >/dev/null 2>&1; then exit 1; fi
 if $binary export "$fixture" --artifact plantuml --output "$root/no.puml" >/dev/null 2>&1; then exit 1; fi
 if $binary export "$fixture" --artifact svg --view missing --output "$root/no.svg" >/dev/null 2>&1; then exit 1; fi

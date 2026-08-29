@@ -4,8 +4,10 @@
   `libsynapse-core`; it must remain usable without Wayland or a browser.
 - `.synchart` is a non-executable, versioned, bounded bundle. Reject unknown
   schema majors, duplicate entries, traversal, links and unexpected members.
-- Keep chart-family semantics in typed models. Do not flatten C4, sequence,
-  state and quantitative charts into an untyped generic graph.
+- Keep chart-family semantics in typed models. Do not flatten C4, knowledge,
+  sequence, state or quantitative charts into an untyped generic graph.
+- Knowledge rendering consumes only exact-major derived graph data. It never
+  scans or mutates a vault, opens note paths, or executes `.obsidian` content.
 - Interactive HTML is an offline derived artifact. It contains no external
   scripts, network requests, raw source HTML or executable content from a
   chart model. Insert labels through text nodes only.

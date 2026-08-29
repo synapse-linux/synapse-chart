@@ -4,8 +4,10 @@ All schemas use exact major matching.
 
 ## `synapse.chart.inspect/v1`
 
-Read-only model/view inventory. Includes `kind`, `sourceSha256`, aggregate
-counts, counts by C4 view kind and bounded view summaries.
+Read-only model/view inventory. `kind=c4` retains aggregate C4 counts, counts by
+C4 view kind and bounded view summaries. `kind=knowledge-graph` exposes the
+global view plus note, edge and unresolved counts. Consumers branch on `kind`
+and reject unknown families.
 
 ## `synapse.chart.build/v1`
 
@@ -28,8 +30,23 @@ performs no mutation or subprocess launch.
 
 ## `synapse.chart.export/v1`
 
-Receipt for SVG or interactive-HTML publication. Includes artifact kind, view,
-bytes and SHA-256; it does not echo the output path.
+Receipt for SVG or interactive-HTML publication. Includes chart-family `kind`,
+artifact, view, bytes and SHA-256; it does not echo the output path. A knowledge
+graph owns exactly the `global` view and rejects a C4 `--view` selector.
+
+## Consumed `synapse.knowledge.graph/v1`
+
+A separately owned, exact-major knowledge-domain graph. Synapse Chart validates
+its source hash, sorted bounded note IDs, source hashes, aliases/tags, sorted
+resolved edges, counts and endpoint integrity before mapping it to a scene.
+Malformed, dangling, duplicate, traversing or inconsistent graphs fail closed.
+It is never reinterpreted as C4.
+
+## Internal `synapse.chart.scene/v1`
+
+Non-authoritative presentation data embedded in the knowledge interactive HTML:
+bounded nodes, semantic styles, coordinates and edges. It contains no absolute
+vault root, source prose, executable callbacks or document-provided code.
 
 ## `synapse.chart.bundle/v1`
 

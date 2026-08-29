@@ -49,6 +49,8 @@ static void colors_for(const sc_scene_node *node, const char **fill, const char 
         *fill = "#475569"; *stroke = "#94a3b8"; break;
     case SC_SCENE_STYLE_EXTERNAL:
         *fill = "#71717a"; *stroke = "#3f3f46"; break;
+    case SC_SCENE_STYLE_NOTE:
+        *fill = "#4f46e5"; *stroke = "#818cf8"; break;
     }
 }
 
@@ -158,6 +160,41 @@ static void draw_relationship(FILE *output, const sc_scene_edge *edge,
     fputs("</g>", output);
 }
 
+char *sc_render_scene_svg(const sc_scene *scene, size_t *size_out,
+                          char *error, size_t error_size) {
+    if (!scene || scene->node_count == 0) {
+        (void)snprintf(error, error_size, "scene has no renderable nodes");
+        return NULL;
+    }
+    int width = 0, height = 0;
+    for (size_t i = 0; i < scene->node_count; i++) {
+        int right = scene->nodes[i].x + scene->nodes[i].width + CANVAS_MARGIN;
+        int bottom = scene->nodes[i].y + scene->nodes[i].height + CANVAS_MARGIN;
+        if (right > width) width = right;
+        if (bottom > height) height = bottom;
+    }
+    char *data = NULL;
+    size_t size = 0;
+    FILE *output = open_memstream(&data, &size);
+    if (!output) return NULL;
+    fprintf(output, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" viewBox=\"0 0 %d %d\" width=\"%d\" height=\"%d\">", width, height, width, height);
+    fputs("<defs><marker id=\"arrow\" markerWidth=\"10\" markerHeight=\"10\" refX=\"9\" refY=\"3\" orient=\"auto\"><path d=\"M0,0 L0,6 L9,3 z\" fill=\"#64748b\"/></marker></defs>", output);
+    fprintf(output, "<rect width=\"%d\" height=\"%d\" fill=\"#0f172a\"/><text x=\"%d\" y=\"48\" fill=\"#f8fafc\" font-family=\"Noto Sans, sans-serif\" font-size=\"28\" font-weight=\"700\">", width, height, CANVAS_MARGIN);
+    xml_text(output, scene->title);
+    fputs("</text><g font-family=\"Noto Sans, sans-serif\">", output);
+    for (size_t i = 0; i < scene->edge_count; i++)
+        draw_relationship(output, &scene->edges[i], scene);
+    for (size_t i = 0; i < scene->node_count; i++) draw_node(output, &scene->nodes[i]);
+    fputs("</g></svg>\n", output);
+    if (fclose(output) != 0 || size > SC_OUTPUT_LIMIT) {
+        free(data);
+        data = NULL;
+        (void)snprintf(error, error_size, "SVG output exceeds limit");
+    }
+    if (data && size_out) *size_out = size;
+    return data;
+}
+
 char *sc_render_svg(const sc_model *model, const sc_view *view, size_t *size_out,
                     char *error, size_t error_size) {
     sc_scene scene;
@@ -169,36 +206,10 @@ char *sc_render_svg(const sc_model *model, const sc_view *view, size_t *size_out
         .origin_x = CANVAS_MARGIN, .origin_y = CANVAS_MARGIN + 80,
         .maximum_columns = 8, .reduce_columns_above = 4
     };
-    size_t columns = 0, rows = 0;
-    if (sc_scene_layout_grid(&scene, &layout, &columns, &rows,
-                             error, error_size) != 0) {
-        sc_scene_free(&scene);
-        return NULL;
-    }
-    int width = (int)(columns * (NODE_WIDTH + NODE_GAP_X) - NODE_GAP_X
-                      + 2 * CANVAS_MARGIN);
-    int height = (int)(rows * (NODE_HEIGHT + NODE_GAP_Y) - NODE_GAP_Y
-                       + 2 * CANVAS_MARGIN + 80);
     char *data = NULL;
-    size_t size = 0;
-    FILE *output = open_memstream(&data, &size);
-    if (!output) { sc_scene_free(&scene); return NULL; }
-    fprintf(output, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" viewBox=\"0 0 %d %d\" width=\"%d\" height=\"%d\">", width, height, width, height);
-    fputs("<defs><marker id=\"arrow\" markerWidth=\"10\" markerHeight=\"10\" refX=\"9\" refY=\"3\" orient=\"auto\"><path d=\"M0,0 L0,6 L9,3 z\" fill=\"#64748b\"/></marker></defs>", output);
-    fprintf(output, "<rect width=\"%d\" height=\"%d\" fill=\"#0f172a\"/><text x=\"%d\" y=\"48\" fill=\"#f8fafc\" font-family=\"Noto Sans, sans-serif\" font-size=\"28\" font-weight=\"700\">", width, height, CANVAS_MARGIN);
-    xml_text(output, scene.title);
-    fputs("</text><g font-family=\"Noto Sans, sans-serif\">", output);
-    for (size_t i = 0; i < scene.edge_count; i++)
-        draw_relationship(output, &scene.edges[i], &scene);
-    for (size_t i = 0; i < scene.node_count; i++) draw_node(output, &scene.nodes[i]);
-    fputs("</g></svg>\n", output);
-    if (fclose(output) != 0 || size > SC_OUTPUT_LIMIT) {
-        free(data);
-        data = NULL;
-        (void)snprintf(error, error_size, "SVG output exceeds limit");
-    }
+    if (sc_scene_layout_grid(&scene, &layout, NULL, NULL, error, error_size) == 0)
+        data = sc_render_scene_svg(&scene, size_out, error, error_size);
     sc_scene_free(&scene);
-    if (data && size_out) *size_out = size;
     return data;
 }
 
@@ -265,6 +276,115 @@ char *sc_render_interactive_html(const sc_model *model, const char *initial_view
         free(data);
         data = NULL;
         (void)snprintf(error, error_size, "interactive HTML exceeds output limit");
+    }
+    if (data && size_out) *size_out = size;
+    return data;
+}
+
+static const char *scene_style_name(sc_scene_style style) {
+    switch (style) {
+    case SC_SCENE_STYLE_PERSON: return "person";
+    case SC_SCENE_STYLE_PRIMARY: return "primary";
+    case SC_SCENE_STYLE_SECONDARY: return "secondary";
+    case SC_SCENE_STYLE_TERTIARY: return "tertiary";
+    case SC_SCENE_STYLE_GROUP: return "group";
+    case SC_SCENE_STYLE_INFRASTRUCTURE: return "infrastructure";
+    case SC_SCENE_STYLE_EXTERNAL: return "external";
+    case SC_SCENE_STYLE_NOTE: return "note";
+    case SC_SCENE_STYLE_NEUTRAL: return "neutral";
+    }
+    return "neutral";
+}
+
+static char *scene_json_for_script(const sc_scene *scene) {
+    json_object *root = json_object_new_object();
+    json_object *nodes = json_object_new_array();
+    json_object *edges = json_object_new_array();
+    if (!root || !nodes || !edges) goto fail;
+    json_object_object_add(root, "schema", json_object_new_string("synapse.chart.scene/v1"));
+    json_object_object_add(root, "family", json_object_new_string(scene->family));
+    json_object_object_add(root, "title", json_object_new_string(scene->title));
+    json_object_object_add(root, "kind", json_object_new_string(scene->kind));
+    for (size_t i = 0; i < scene->node_count; i++) {
+        const sc_scene_node *node = &scene->nodes[i];
+        json_object *item = json_object_new_object();
+        if (!item) goto fail;
+        json_object_object_add(item, "id", json_object_new_string(node->id));
+        json_object_object_add(item, "name", json_object_new_string(node->name));
+        json_object_object_add(item, "description", json_object_new_string(node->description));
+        json_object_object_add(item, "subtitle", json_object_new_string(node->subtitle));
+        json_object_object_add(item, "tags", json_object_new_string(node->tags));
+        json_object_object_add(item, "kind", json_object_new_string(node->kind));
+        json_object_object_add(item, "style",
+                               json_object_new_string(scene_style_name(node->style)));
+        json_object_object_add(item, "x", json_object_new_int(node->x));
+        json_object_object_add(item, "y", json_object_new_int(node->y));
+        json_object_object_add(item, "width", json_object_new_int(node->width));
+        json_object_object_add(item, "height", json_object_new_int(node->height));
+        json_object_array_add(nodes, item);
+    }
+    for (size_t i = 0; i < scene->edge_count; i++) {
+        const sc_scene_edge *edge = &scene->edges[i];
+        json_object *item = json_object_new_object();
+        if (!item) goto fail;
+        json_object_object_add(item, "source", json_object_new_string(edge->source_id));
+        json_object_object_add(item, "destination",
+                               json_object_new_string(edge->destination_id));
+        json_object_object_add(item, "label", json_object_new_string(edge->label));
+        json_object_array_add(edges, item);
+    }
+    json_object_object_add(root, "nodes", nodes); nodes = NULL;
+    json_object_object_add(root, "edges", edges); edges = NULL;
+    const char *raw = json_object_to_json_string_ext(
+        root, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE);
+    size_t raw_size = strlen(raw);
+    if (raw_size > SC_OUTPUT_LIMIT / 6U) goto fail;
+    char *safe = malloc(raw_size * 6U + 1U);
+    if (!safe) goto fail;
+    size_t used = 0;
+    for (size_t i = 0; i < raw_size; i++) {
+        const char *escape = raw[i] == '<' ? "\\u003c"
+                             : raw[i] == '>' ? "\\u003e"
+                             : raw[i] == '&' ? "\\u0026" : NULL;
+        if (escape) { memcpy(safe + used, escape, 6U); used += 6U; }
+        else safe[used++] = raw[i];
+    }
+    safe[used] = '\0';
+    json_object_put(root);
+    return safe;
+fail:
+    if (edges) json_object_put(edges);
+    if (nodes) json_object_put(nodes);
+    if (root) json_object_put(root);
+    return NULL;
+}
+
+char *sc_render_scene_interactive_html(const sc_scene *scene, size_t *size_out,
+                                       char *error, size_t error_size) {
+    if (!scene || scene->node_count == 0) {
+        (void)snprintf(error, error_size, "scene has no interactive nodes");
+        return NULL;
+    }
+    char *safe_json = scene_json_for_script(scene);
+    if (!safe_json) {
+        (void)snprintf(error, error_size, "cannot serialize interactive scene");
+        return NULL;
+    }
+    char *data = NULL;
+    size_t size = 0;
+    FILE *output = open_memstream(&data, &size);
+    if (!output) { free(safe_json); return NULL; }
+    fputs("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">", output);
+    fputs("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'\">", output);
+    fputs("<title>Synapse Knowledge Graph</title><style>:root{color-scheme:dark;font-family:'Noto Sans',system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:#0b1120;color:#e2e8f0;height:100vh;overflow:hidden}header{height:58px;display:flex;align-items:center;gap:10px;padding:9px 14px;background:#111827;border-bottom:1px solid #334155}input,button{background:#172033;color:#e2e8f0;border:1px solid #475569;border-radius:8px;padding:8px 10px}input{min-width:240px}button{cursor:pointer}main{height:calc(100vh - 58px);display:grid;grid-template-columns:minmax(0,1fr) 320px}#stage{overflow:hidden;background:#0f172a}svg{width:100%;height:100%;touch-action:none}.node{cursor:pointer}.node.dim,.relationship.dim{opacity:.1}.node.match rect{stroke:#facc15;stroke-width:6}.relationship.active line{stroke:#f8fafc;stroke-width:5}aside{padding:18px;border-left:1px solid #334155;background:#111827;overflow:auto}aside dt{color:#94a3b8;margin-top:12px;font-size:12px;text-transform:uppercase}aside dd{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.spacer{flex:1}#status{color:#94a3b8;font-size:12px}@media(max-width:760px){main{grid-template-columns:1fr}aside{position:absolute;right:0;top:58px;bottom:0;width:min(88vw,320px);background:#111827ee}}</style></head><body>", output);
+    fputs("<header><strong>Synapse Knowledge Graph</strong><input id=\"search\" type=\"search\" placeholder=\"Search notes\" aria-label=\"Search notes\"><button id=\"fit\">Fit</button><span class=\"spacer\"></span><span id=\"status\"></span></header><main><section id=\"stage\" aria-label=\"Interactive knowledge graph\"><svg id=\"canvas\" role=\"img\"></svg></section><aside><h2 id=\"detailTitle\">Select a note</h2><dl><dt>Path</dt><dd id=\"detailPath\">—</dd><dt>Tags</dt><dd id=\"detailTags\">—</dd></dl></aside></main><script>'use strict';const DATA=", output);
+    fputs(safe_json, output);
+    fputs(";const $=id=>document.getElementById(id),svg=$('canvas'),NS='http://www.w3.org/2000/svg',nodes=new Map(DATA.nodes.map(x=>[x.id,x]));let box={x:0,y:0,w:1200,h:800},drag=null;function S(name,attrs={},text=''){const e=document.createElementNS(NS,name);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,String(v));if(text)e.textContent=text;return e}function setBox(){svg.setAttribute('viewBox',`${box.x} ${box.y} ${box.w} ${box.h}`)}function palette(style){return style==='note'?['#4f46e5','#818cf8','#fff']:['#475569','#94a3b8','#fff']}function points(a,b){const ax=a.x+a.width/2,ay=a.y+a.height/2,bx=b.x+b.width/2,by=b.y+b.height/2,dx=bx-ax,dy=by-ay,sx=Math.abs(dx)>0?a.width/2/Math.abs(dx):1e9,sy=Math.abs(dy)>0?a.height/2/Math.abs(dy):1e9,t=Math.min(sx,sy);return{sx:ax+dx*t,sy:ay+dy*t,dx:bx-dx*t,dy:by-dy*t}}function select(id){const n=nodes.get(id);$('detailTitle').textContent=n.name;$('detailPath').textContent=n.description||n.id;$('detailTags').textContent=n.tags||'—';for(const e of svg.querySelectorAll('.node'))e.classList.toggle('dim',e.dataset.id!==id);for(const e of svg.querySelectorAll('.relationship')){const active=e.dataset.source===id||e.dataset.destination===id;e.classList.toggle('active',active);e.classList.toggle('dim',!active)}}function filter(){const q=$('search').value.trim().toLowerCase();for(const e of svg.querySelectorAll('.node')){const n=nodes.get(e.dataset.id),match=!q||[n.name,n.description,n.tags].some(x=>(x||'').toLowerCase().includes(q));e.classList.toggle('match',!!q&&match);if(q)e.classList.toggle('dim',!match)}}function render(){svg.replaceChildren();const defs=S('defs'),marker=S('marker',{id:'arrow',markerWidth:10,markerHeight:10,refX:9,refY:3,orient:'auto'});marker.append(S('path',{d:'M0,0 L0,6 L9,3 z',fill:'#64748b'}));defs.append(marker);svg.append(defs);let right=0,bottom=0;for(const edge of DATA.edges){const a=nodes.get(edge.source),b=nodes.get(edge.destination);if(!a||!b)continue;const p=points(a,b),g=S('g',{class:'relationship','data-source':edge.source,'data-destination':edge.destination});g.append(S('line',{x1:p.sx,y1:p.sy,x2:p.dx,y2:p.dy,stroke:'#64748b','stroke-width':3,'marker-end':'url(#arrow)'}));if(edge.label)g.append(S('text',{x:(p.sx+p.dx)/2,y:(p.sy+p.dy)/2-8,'text-anchor':'middle',fill:'#cbd5e1','font-size':12,'paint-order':'stroke',stroke:'#0f172a','stroke-width':5},edge.label));svg.append(g)}for(const n of DATA.nodes){const[c,s,t]=palette(n.style),g=S('g',{class:'node','data-id':n.id,tabindex:0,role:'button'});g.append(S('rect',{x:n.x,y:n.y,width:n.width,height:n.height,rx:12,fill:c,stroke:s,'stroke-width':3}));g.append(S('text',{x:n.x+n.width/2,y:n.y+50,'text-anchor':'middle',fill:t,'font-size':18,'font-weight':700},n.name.length>30?n.name.slice(0,29)+'…':n.name));g.append(S('text',{x:n.x+n.width/2,y:n.y+91,'text-anchor':'middle',fill:t,'font-size':14,opacity:.92},'[note]'));g.addEventListener('click',()=>select(n.id));g.addEventListener('keydown',e=>{if(e.key==='Enter')select(n.id)});svg.append(g);right=Math.max(right,n.x+n.width+80);bottom=Math.max(bottom,n.y+n.height+80)}box={x:0,y:0,w:Math.max(800,right),h:Math.max(600,bottom)};setBox();$('status').textContent=`${DATA.nodes.length} notes · ${DATA.edges.length} edges`;filter()}$('search').addEventListener('input',filter);$('fit').addEventListener('click',render);svg.addEventListener('wheel',e=>{e.preventDefault();const f=e.deltaY>0?1.12:.89,cx=box.x+box.w/2,cy=box.y+box.h/2;box.w*=f;box.h*=f;box.x=cx-box.w/2;box.y=cy-box.h/2;setBox()},{passive:false});svg.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,bx:box.x,by:box.y};svg.setPointerCapture(e.pointerId)});svg.addEventListener('pointermove',e=>{if(!drag)return;box.x=drag.bx-(e.clientX-drag.x)*box.w/svg.clientWidth;box.y=drag.by-(e.clientY-drag.y)*box.h/svg.clientHeight;setBox()});svg.addEventListener('pointerup',()=>drag=null);render();</script></body></html>\n", output);
+    free(safe_json);
+    if (fclose(output) != 0 || size > SC_OUTPUT_LIMIT) {
+        free(data);
+        data = NULL;
+        (void)snprintf(error, error_size, "interactive scene HTML exceeds output limit");
     }
     if (data && size_out) *size_out = size;
     return data;

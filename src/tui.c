@@ -118,6 +118,7 @@ static int scene_pair(sc_scene_style style) {
     case SC_SCENE_STYLE_GROUP: return 6;
     case SC_SCENE_STYLE_INFRASTRUCTURE: return 7;
     case SC_SCENE_STYLE_EXTERNAL:
+    case SC_SCENE_STYLE_NOTE:
     case SC_SCENE_STYLE_NEUTRAL: return 1;
     }
     return 1;
@@ -377,6 +378,27 @@ static void draw_help(const sc_tui_state *state) {
     delwin(window);
 }
 
+static void draw_scene_help(void) {
+    if (COLS < 8 || LINES < 5) return;
+    const char *lines[] = {
+        "Synapse Knowledge Graph · Help", "",
+        "Tab/n, p: next/previous note", "Arrows: pan graph", "/: search",
+        "Home: origin", "?: close help", "q/Esc: quit"
+    };
+    size_t count = sizeof(lines) / sizeof(lines[0]);
+    int width = 48, height = (int)count + 2;
+    if (width > COLS - 2) width = COLS - 2;
+    if (height > LINES - 2) height = LINES - 2;
+    int top = (LINES - height) / 2, left = (COLS - width) / 2;
+    WINDOW *window = newwin(height, width, top, left);
+    if (!window) return;
+    box(window, 0, 0);
+    for (size_t i = 0; i < count && (int)i + 1 < height - 1; i++)
+        (void)mvwaddnstr(window, (int)i + 1, 2, lines[i], width - 4);
+    wrefresh(window);
+    delwin(window);
+}
+
 static void setup_colors(sc_tui_state *state) {
     state->colors = 0;
     if (getenv("NO_COLOR") || !has_colors()) return;
@@ -535,4 +557,104 @@ int sc_run_tui(const sc_model *model, const sc_view *initial_view,
     }
     endwin();
     return failed ? -1 : 0;
+}
+
+int sc_run_scene_tui(sc_scene *scene, char *error, size_t error_size) {
+    if (!scene || !isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
+        tui_error(error, error_size, "native TUI requires an interactive terminal");
+        return -1;
+    }
+    const sc_grid_layout layout = {
+        .node_width = TUI_NODE_WIDTH, .node_height = TUI_NODE_HEIGHT,
+        .gap_x = TUI_NODE_GAP_X, .gap_y = TUI_NODE_GAP_Y,
+        .origin_x = 2, .origin_y = 2,
+        .maximum_columns = TUI_COLUMNS_MAX, .reduce_columns_above = 3
+    };
+    if (sc_scene_layout_grid(scene, &layout, NULL, NULL, error, error_size) != 0)
+        return -1;
+    (void)setlocale(LC_CTYPE, "");
+    sc_tui_state state = {0};
+    WINDOW *screen = initscr();
+    if (!screen) {
+        tui_error(error, error_size, "cannot initialize native TUI");
+        return -1;
+    }
+    cbreak(); noecho(); keypad(stdscr, TRUE); curs_set(0);
+    setup_colors(&state);
+    int done = 0;
+    while (!done) {
+        erase();
+        int rows, columns; getmaxyx(stdscr, rows, columns);
+        int body_top = 1, body_height = rows > 2 ? rows - 2 : 0;
+        int detail_width = columns >= 72 ? (columns >= 112 ? 32 : 24) : 0;
+        int canvas_width = columns - detail_width;
+        if (canvas_width < 1) canvas_width = 1;
+        if (state.selected >= scene->node_count) state.selected = scene->node_count - 1U;
+        ensure_selected_visible(&state, scene->nodes, scene->node_count,
+                                canvas_width, body_height);
+        chtype header = A_BOLD | (state.colors ? COLOR_PAIR(1) : 0);
+        char title[SC_TITLE_LIMIT + 80];
+        (void)snprintf(title, sizeof(title), " Synapse Chart · %s · %s ",
+                       scene->title, scene->kind);
+        add_bounded_text(0, 0, title, columns, header);
+        sc_tui_canvas canvas = {.top = body_top, .left = 0,
+                                .height = body_height, .width = canvas_width,
+                                .pan_x = state.pan_x, .pan_y = state.pan_y};
+        draw_relationships(scene, &canvas, state.selected, 0, state.colors);
+        for (size_t i = 0; i < scene->node_count; i++)
+            draw_node(&scene->nodes[i], &canvas, i == state.selected, state.colors);
+        if (detail_width) {
+            int detail_left = columns - detail_width;
+            for (int y = body_top; y < body_top + body_height; y++)
+                (void)mvaddch(y, detail_left, ACS_VLINE);
+            draw_details(&state, scene->nodes, scene->node_count, body_top,
+                         detail_left, detail_width, body_height);
+        }
+        if (rows > 1) {
+            char status[320];
+            (void)snprintf(status, sizeof(status),
+                           " %zu/%zu notes · Tab note · arrows pan · / search · ? help · q ",
+                           state.selected + 1U, scene->node_count);
+            attron(A_REVERSE);
+            (void)mvaddnstr(rows - 1, 0, status, columns);
+            for (int x = (int)strlen(status); x < columns; x++)
+                (void)mvaddch(rows - 1, x, ' ');
+            attroff(A_REVERSE);
+        }
+        refresh();
+        if (state.help) { draw_scene_help(); state.help = 0; }
+        int content_right = 0, content_bottom = 0;
+        for (size_t i = 0; i < scene->node_count; i++) {
+            int right = scene->nodes[i].x + scene->nodes[i].width + 2;
+            int bottom = scene->nodes[i].y + scene->nodes[i].height + 2;
+            if (right > content_right) content_right = right;
+            if (bottom > content_bottom) content_bottom = bottom;
+        }
+        int max_pan_x = content_right > canvas_width ? content_right - canvas_width : 0;
+        int max_pan_y = content_bottom > body_height ? content_bottom - body_height : 0;
+        int key = getch();
+        if (key == 'q' || key == 27) done = 1;
+        else if (key == '\t' || key == 'n') {
+            state.selected = (state.selected + 1U) % scene->node_count;
+            ensure_selected_visible(&state, scene->nodes, scene->node_count,
+                                    canvas_width, body_height);
+        } else if (key == KEY_BTAB || key == 'p') {
+            state.selected = state.selected ? state.selected - 1U : scene->node_count - 1U;
+            ensure_selected_visible(&state, scene->nodes, scene->node_count,
+                                    canvas_width, body_height);
+        } else if (key == KEY_LEFT) state.pan_x = state.pan_x >= 4 ? state.pan_x - 4 : 0;
+        else if (key == KEY_RIGHT)
+            state.pan_x = state.pan_x + 4 < max_pan_x ? state.pan_x + 4 : max_pan_x;
+        else if (key == KEY_UP) state.pan_y = state.pan_y >= 2 ? state.pan_y - 2 : 0;
+        else if (key == KEY_DOWN)
+            state.pan_y = state.pan_y + 2 < max_pan_y ? state.pan_y + 2 : max_pan_y;
+        else if (key == '/') {
+            search_nodes(&state, scene->nodes, scene->node_count);
+            ensure_selected_visible(&state, scene->nodes, scene->node_count,
+                                    canvas_width, body_height);
+        } else if (key == KEY_HOME || key == '0') state.pan_x = state.pan_y = 0;
+        else if (key == '?') state.help = 1;
+    }
+    endwin();
+    return 0;
 }

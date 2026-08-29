@@ -12,6 +12,8 @@
   search, details, view switching, dynamic steps and scoped drill-down.
 - Extract a bounded downstream scene and grid-layout layer shared by SVG and TUI
   while preserving the typed C4 model and byte-identical SVG output.
+- Add exact-major `synapse.knowledge.graph/v1` validation, deterministic bounded
+  force/grid layout, SVG, native TUI and offline interactive HTML rendering.
 - Make TUI human presentation deterministic `en_US` across session locales.
 - Make the desktop MIME handler use the native terminal viewer.
 - Add view selection, search, pan/zoom, details, relationship highlighting,
