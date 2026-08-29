@@ -31,7 +31,7 @@ CPPFLAGS ?=
 CFLAGS ?=
 LDFLAGS ?=
 LDLIBS ?=
-SOURCES = src/main.c src/model.c src/dsl.c src/render.c src/tui.c
+SOURCES = src/main.c src/model.c src/dsl.c src/scene.c src/render.c src/tui.c
 OBJECTS = $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 TARGET = $(BUILD_DIR)/synapse-chart
 REPRO_FLAGS = -ffile-prefix-map=$(abspath $(BUILD_DIR))=build \

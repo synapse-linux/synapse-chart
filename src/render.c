@@ -13,56 +13,6 @@
 #define NODE_GAP_Y 90
 #define CANVAS_MARGIN 80
 
-typedef struct {
-    const sc_element *element;
-    int x;
-    int y;
-} scene_node;
-
-static int id_in_nodes(const scene_node *nodes, size_t count, const char *id) {
-    for (size_t i = 0; i < count; i++) if (strcmp(nodes[i].element->id, id) == 0) return (int)i;
-    return -1;
-}
-
-static int collect_nodes(const sc_model *model, const sc_view *view, scene_node **nodes_out,
-                         size_t *count_out, char *error, size_t error_size) {
-    scene_node *nodes = calloc(SC_MAX_VIEW_REFS, sizeof(*nodes));
-    if (!nodes) return -1;
-    size_t count = 0;
-    for (size_t i = 0; i < view->element_count; i++) {
-        const sc_element *element = sc_find_element(model, view->elements[i].id);
-        if (!element) continue;
-        if (id_in_nodes(nodes, count, element->id) < 0) nodes[count++].element = element;
-    }
-    if (count == 0) {
-        for (size_t i = 0; i < view->relationship_count; i++) {
-            const sc_relationship *relationship = sc_find_relationship(model, view->relationships[i].id);
-            if (!relationship) continue;
-            const sc_element *source = sc_find_element(model, relationship->source_id);
-            const sc_element *destination = sc_find_element(model, relationship->destination_id);
-            if (source && id_in_nodes(nodes, count, source->id) < 0) nodes[count++].element = source;
-            if (destination && id_in_nodes(nodes, count, destination->id) < 0) nodes[count++].element = destination;
-        }
-    }
-    if (count == 0) {
-        free(nodes);
-        (void)snprintf(error, error_size, "view has no renderable elements");
-        return -1;
-    }
-    size_t columns = 1;
-    while (columns * columns < count && columns < 8) columns++;
-    if (columns > 4 && count < columns * (columns - 1)) columns--;
-    for (size_t i = 0; i < count; i++) {
-        size_t column = i % columns;
-        size_t row = i / columns;
-        nodes[i].x = CANVAS_MARGIN + (int)column * (NODE_WIDTH + NODE_GAP_X);
-        nodes[i].y = CANVAS_MARGIN + 80 + (int)row * (NODE_HEIGHT + NODE_GAP_Y);
-    }
-    *nodes_out = nodes;
-    *count_out = count;
-    return 0;
-}
-
 static void xml_text(FILE *output, const char *text) {
     const unsigned char *cursor = (const unsigned char *)(text ? text : "");
     while (*cursor) {
@@ -79,47 +29,26 @@ static void xml_text(FILE *output, const char *text) {
     }
 }
 
-static int has_tag(const char *tags, const char *wanted) {
-    if (!tags || !wanted) return 0;
-    size_t wanted_size = strlen(wanted);
-    const char *cursor = tags;
-    while (*cursor) {
-        while (*cursor == ' ' || *cursor == ',') cursor++;
-        const char *end = cursor;
-        while (*end && *end != ',') end++;
-        const char *trim = end;
-        while (trim > cursor && trim[-1] == ' ') trim--;
-        if ((size_t)(trim - cursor) == wanted_size && strncmp(cursor, wanted, wanted_size) == 0)
-            return 1;
-        cursor = *end ? end + 1 : end;
-    }
-    return 0;
-}
-
-static void colors_for(const sc_element *element, const char **fill, const char **stroke,
+static void colors_for(const sc_scene_node *node, const char **fill, const char **stroke,
                        const char **text) {
     *stroke = "#164e63";
     *text = "#ffffff";
-    if (has_tag(element->tags, "External")) {
-        *fill = "#71717a";
-        *stroke = "#3f3f46";
-    } else {
-        switch (element->kind) {
-        case SC_ELEMENT_PERSON:
-            *fill = "#ffffff"; *stroke = "#64748b"; *text = "#1e293b"; break;
-        case SC_ELEMENT_SOFTWARE_SYSTEM:
-        case SC_ELEMENT_SOFTWARE_SYSTEM_INSTANCE:
-            *fill = "#1168bd"; *stroke = "#0b4f91"; break;
-        case SC_ELEMENT_CONTAINER:
-        case SC_ELEMENT_CONTAINER_INSTANCE:
-            *fill = "#438dd5"; *stroke = "#25649e"; break;
-        case SC_ELEMENT_COMPONENT:
-            *fill = "#85bbf0"; *stroke = "#438dd5"; *text = "#102a43"; break;
-        case SC_ELEMENT_DEPLOYMENT_NODE:
-            *fill = "#334155"; *stroke = "#64748b"; break;
-        case SC_ELEMENT_INFRASTRUCTURE_NODE:
-            *fill = "#475569"; *stroke = "#94a3b8"; break;
-        }
+    switch (node->style) {
+    case SC_SCENE_STYLE_PERSON:
+        *fill = "#ffffff"; *stroke = "#64748b"; *text = "#1e293b"; break;
+    case SC_SCENE_STYLE_PRIMARY:
+        *fill = "#1168bd"; *stroke = "#0b4f91"; break;
+    case SC_SCENE_STYLE_SECONDARY:
+        *fill = "#438dd5"; *stroke = "#25649e"; break;
+    case SC_SCENE_STYLE_TERTIARY:
+        *fill = "#85bbf0"; *stroke = "#438dd5"; *text = "#102a43"; break;
+    case SC_SCENE_STYLE_GROUP:
+        *fill = "#334155"; *stroke = "#64748b"; break;
+    case SC_SCENE_STYLE_INFRASTRUCTURE:
+    case SC_SCENE_STYLE_NEUTRAL:
+        *fill = "#475569"; *stroke = "#94a3b8"; break;
+    case SC_SCENE_STYLE_EXTERNAL:
+        *fill = "#71717a"; *stroke = "#3f3f46"; break;
     }
 }
 
@@ -145,20 +74,20 @@ static size_t safe_cut(const char *text, size_t wanted) {
     return wanted;
 }
 
-static void draw_node_name(FILE *output, const sc_element *element, int center_x, int top,
+static void draw_node_name(FILE *output, const sc_scene_node *node, int center_x, int top,
                            const char *text_color) {
-    size_t length = strlen(element->name);
+    size_t length = strlen(node->name);
     size_t cut = length;
     if (length > 26) {
-        cut = safe_cut(element->name, 26);
+        cut = safe_cut(node->name, 26);
         size_t space = cut;
-        while (space > 11 && element->name[space] != ' ') space--;
+        while (space > 11 && node->name[space] != ' ') space--;
         if (space > 11) cut = space;
     }
     char first[64];
     if (cut >= sizeof(first)) cut = sizeof(first) - 1;
-    memcpy(first, element->name, cut); first[cut] = '\0';
-    const char *second = element->name + cut;
+    memcpy(first, node->name, cut); first[cut] = '\0';
+    const char *second = node->name + cut;
     while (*second == ' ') second++;
     int two_lines = *second != '\0';
     fprintf(output, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" fill=\"%s\" font-size=\"18\" font-weight=\"700\">",
@@ -171,60 +100,59 @@ static void draw_node_name(FILE *output, const sc_element *element, int center_x
     }
 }
 
-static void draw_node(FILE *output, const scene_node *node) {
-    const sc_element *element = node->element;
+static void draw_node(FILE *output, const sc_scene_node *node) {
     const char *fill = "#475569", *stroke = "#64748b", *text = "#ffffff";
-    colors_for(element, &fill, &stroke, &text);
-    fprintf(output,
-            "<g class=\"node\" id=\"element-");
-    xml_text(output, element->id);
+    colors_for(node, &fill, &stroke, &text);
+    fprintf(output, "<g class=\"node\" id=\"element-");
+    xml_text(output, node->id);
     fprintf(output, "\" data-element-id=\"");
-    xml_text(output, element->id);
+    xml_text(output, node->id);
     fprintf(output, "\"><rect x=\"%d\" y=\"%d\" width=\"%d\" height=\"%d\" rx=\"12\" fill=\"%s\" stroke=\"%s\" stroke-width=\"3\"/>",
-            node->x, node->y, NODE_WIDTH, NODE_HEIGHT, fill, stroke);
-    draw_node_name(output, element, node->x + NODE_WIDTH / 2, node->y, text);
+            node->x, node->y, node->width, node->height, fill, stroke);
+    draw_node_name(output, node, node->x + node->width / 2, node->y, text);
     fprintf(output, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" fill=\"%s\" font-size=\"14\" opacity=\"0.92\">[",
-            node->x + NODE_WIDTH / 2, node->y + 91, text);
-    xml_text(output, sc_element_kind_name(element->kind));
+            node->x + node->width / 2, node->y + 91, text);
+    xml_text(output, node->kind);
     fputs("]</text>", output);
-    if (element->technology[0]) {
+    if (node->subtitle[0]) {
         fprintf(output, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" fill=\"%s\" font-size=\"13\" opacity=\"0.82\">",
-                node->x + NODE_WIDTH / 2, node->y + 118, text);
-        abbreviated(output, element->technology, 42);
+                node->x + node->width / 2, node->y + 118, text);
+        abbreviated(output, node->subtitle, 42);
         fputs("</text>", output);
     }
     fputs("</g>", output);
 }
 
-static void draw_relationship(FILE *output, const sc_relationship *relationship,
-                              const scene_node *nodes, size_t count) {
-    int source = id_in_nodes(nodes, count, relationship->source_id);
-    int destination = id_in_nodes(nodes, count, relationship->destination_id);
-    if (source < 0 || destination < 0 || source == destination) return;
-    int source_center_x = nodes[source].x + NODE_WIDTH / 2;
-    int source_center_y = nodes[source].y + NODE_HEIGHT / 2;
-    int destination_center_x = nodes[destination].x + NODE_WIDTH / 2;
-    int destination_center_y = nodes[destination].y + NODE_HEIGHT / 2;
+static void draw_relationship(FILE *output, const sc_scene_edge *edge,
+                              const sc_scene *scene) {
+    if (edge->source_index >= scene->node_count || edge->destination_index >= scene->node_count
+        || edge->source_index == edge->destination_index) return;
+    const sc_scene_node *source = &scene->nodes[edge->source_index];
+    const sc_scene_node *destination = &scene->nodes[edge->destination_index];
+    int source_center_x = source->x + source->width / 2;
+    int source_center_y = source->y + source->height / 2;
+    int destination_center_x = destination->x + destination->width / 2;
+    int destination_center_y = destination->y + destination->height / 2;
     double delta_x = (double)destination_center_x - source_center_x;
     double delta_y = (double)destination_center_y - source_center_y;
     double abs_x = delta_x < 0 ? -delta_x : delta_x;
     double abs_y = delta_y < 0 ? -delta_y : delta_y;
-    double source_scale_x = abs_x > 0 ? (NODE_WIDTH / 2.0) / abs_x : 1e9;
-    double source_scale_y = abs_y > 0 ? (NODE_HEIGHT / 2.0) / abs_y : 1e9;
+    double source_scale_x = abs_x > 0 ? (source->width / 2.0) / abs_x : 1e9;
+    double source_scale_y = abs_y > 0 ? (source->height / 2.0) / abs_y : 1e9;
     double scale = source_scale_x < source_scale_y ? source_scale_x : source_scale_y;
     int sx = source_center_x + (int)(delta_x * scale);
     int sy = source_center_y + (int)(delta_y * scale);
     int dx = destination_center_x - (int)(delta_x * scale);
     int dy = destination_center_y - (int)(delta_y * scale);
     fprintf(output, "<g class=\"relationship\" data-source=\"");
-    xml_text(output, relationship->source_id);
+    xml_text(output, edge->source_id);
     fputs("\" data-destination=\"", output);
-    xml_text(output, relationship->destination_id);
+    xml_text(output, edge->destination_id);
     fprintf(output, "\"><line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"#64748b\" stroke-width=\"3\" marker-end=\"url(#arrow)\"/>", sx, sy, dx, dy);
-    if (relationship->description[0]) {
+    if (edge->label[0]) {
         fprintf(output, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" fill=\"#cbd5e1\" font-size=\"13\" paint-order=\"stroke\" stroke=\"#0f172a\" stroke-width=\"5\">",
                 (sx + dx) / 2, (sy + dy) / 2 - 9);
-        abbreviated(output, relationship->description, 54);
+        abbreviated(output, edge->label, 54);
         fputs("</text>", output);
     }
     fputs("</g>", output);
@@ -232,36 +160,44 @@ static void draw_relationship(FILE *output, const sc_relationship *relationship,
 
 char *sc_render_svg(const sc_model *model, const sc_view *view, size_t *size_out,
                     char *error, size_t error_size) {
-    scene_node *nodes = NULL;
-    size_t node_count = 0;
-    if (collect_nodes(model, view, &nodes, &node_count, error, error_size) != 0) return NULL;
-    size_t columns = 1;
-    while (columns * columns < node_count && columns < 8) columns++;
-    if (columns > 4 && node_count < columns * (columns - 1)) columns--;
-    size_t rows = (node_count + columns - 1) / columns;
-    int width = (int)(columns * (NODE_WIDTH + NODE_GAP_X) - NODE_GAP_X + 2 * CANVAS_MARGIN);
-    int height = (int)(rows * (NODE_HEIGHT + NODE_GAP_Y) - NODE_GAP_Y + 2 * CANVAS_MARGIN + 80);
+    sc_scene scene;
+    sc_scene_init(&scene);
+    if (sc_scene_build_c4(model, view, &scene, error, error_size) != 0) return NULL;
+    const sc_grid_layout layout = {
+        .node_width = NODE_WIDTH, .node_height = NODE_HEIGHT,
+        .gap_x = NODE_GAP_X, .gap_y = NODE_GAP_Y,
+        .origin_x = CANVAS_MARGIN, .origin_y = CANVAS_MARGIN + 80,
+        .maximum_columns = 8, .reduce_columns_above = 4
+    };
+    size_t columns = 0, rows = 0;
+    if (sc_scene_layout_grid(&scene, &layout, &columns, &rows,
+                             error, error_size) != 0) {
+        sc_scene_free(&scene);
+        return NULL;
+    }
+    int width = (int)(columns * (NODE_WIDTH + NODE_GAP_X) - NODE_GAP_X
+                      + 2 * CANVAS_MARGIN);
+    int height = (int)(rows * (NODE_HEIGHT + NODE_GAP_Y) - NODE_GAP_Y
+                       + 2 * CANVAS_MARGIN + 80);
     char *data = NULL;
     size_t size = 0;
     FILE *output = open_memstream(&data, &size);
-    if (!output) { free(nodes); return NULL; }
+    if (!output) { sc_scene_free(&scene); return NULL; }
     fprintf(output, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" viewBox=\"0 0 %d %d\" width=\"%d\" height=\"%d\">", width, height, width, height);
     fputs("<defs><marker id=\"arrow\" markerWidth=\"10\" markerHeight=\"10\" refX=\"9\" refY=\"3\" orient=\"auto\"><path d=\"M0,0 L0,6 L9,3 z\" fill=\"#64748b\"/></marker></defs>", output);
     fprintf(output, "<rect width=\"%d\" height=\"%d\" fill=\"#0f172a\"/><text x=\"%d\" y=\"48\" fill=\"#f8fafc\" font-family=\"Noto Sans, sans-serif\" font-size=\"28\" font-weight=\"700\">", width, height, CANVAS_MARGIN);
-    xml_text(output, view->title);
+    xml_text(output, scene.title);
     fputs("</text><g font-family=\"Noto Sans, sans-serif\">", output);
-    for (size_t i = 0; i < view->relationship_count; i++) {
-        const sc_relationship *relationship = sc_find_relationship(model, view->relationships[i].id);
-        if (relationship) draw_relationship(output, relationship, nodes, node_count);
-    }
-    for (size_t i = 0; i < node_count; i++) draw_node(output, &nodes[i]);
+    for (size_t i = 0; i < scene.edge_count; i++)
+        draw_relationship(output, &scene.edges[i], &scene);
+    for (size_t i = 0; i < scene.node_count; i++) draw_node(output, &scene.nodes[i]);
     fputs("</g></svg>\n", output);
     if (fclose(output) != 0 || size > SC_OUTPUT_LIMIT) {
         free(data);
         data = NULL;
         (void)snprintf(error, error_size, "SVG output exceeds limit");
     }
-    free(nodes);
+    sc_scene_free(&scene);
     if (data && size_out) *size_out = size;
     return data;
 }

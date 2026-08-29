@@ -101,6 +101,65 @@ typedef struct {
     size_t view_capacity;
 } sc_model;
 
+typedef enum {
+    SC_SCENE_STYLE_PERSON,
+    SC_SCENE_STYLE_PRIMARY,
+    SC_SCENE_STYLE_SECONDARY,
+    SC_SCENE_STYLE_TERTIARY,
+    SC_SCENE_STYLE_GROUP,
+    SC_SCENE_STYLE_INFRASTRUCTURE,
+    SC_SCENE_STYLE_EXTERNAL,
+    SC_SCENE_STYLE_NEUTRAL
+} sc_scene_style;
+
+typedef struct {
+    const char *id;
+    const char *name;
+    const char *description;
+    const char *subtitle;
+    const char *tags;
+    const char *kind;
+    sc_scene_style style;
+    int x;
+    int y;
+    int width;
+    int height;
+} sc_scene_node;
+
+typedef struct {
+    const char *id;
+    const char *source_id;
+    const char *destination_id;
+    const char *label;
+    const char *tags;
+    size_t source_index;
+    size_t destination_index;
+    int order;
+} sc_scene_edge;
+
+typedef struct {
+    const char *family;
+    const char *key;
+    const char *title;
+    const char *kind;
+    const char *scope_id;
+    sc_scene_node *nodes;
+    size_t node_count;
+    sc_scene_edge *edges;
+    size_t edge_count;
+} sc_scene;
+
+typedef struct {
+    int node_width;
+    int node_height;
+    int gap_x;
+    int gap_y;
+    int origin_x;
+    int origin_y;
+    size_t maximum_columns;
+    size_t reduce_columns_above;
+} sc_grid_layout;
+
 void sc_model_init(sc_model *model);
 void sc_model_free(sc_model *model);
 int sc_model_load(const char *path, sc_model *model, char *error, size_t error_size);
@@ -116,6 +175,14 @@ const sc_relationship *sc_find_relationship(const sc_model *model, const char *i
 const sc_view *sc_find_view(const sc_model *model, const char *key);
 const char *sc_element_kind_name(sc_element_kind kind);
 const char *sc_view_kind_name(sc_view_kind kind);
+
+void sc_scene_init(sc_scene *scene);
+void sc_scene_free(sc_scene *scene);
+int sc_scene_build_c4(const sc_model *model, const sc_view *view, sc_scene *scene,
+                      char *error, size_t error_size);
+int sc_scene_layout_grid(sc_scene *scene, const sc_grid_layout *layout,
+                         size_t *columns_out, size_t *rows_out,
+                         char *error, size_t error_size);
 
 int sc_bundle_write(const char *path, const sc_model *model, const char *model_json,
                     size_t model_size, char *error, size_t error_size);

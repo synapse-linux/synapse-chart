@@ -10,6 +10,9 @@
   browser viewing through direct argv.
 - Add a browser-independent ncursesw C viewer with bounded panning, selection,
   search, details, view switching, dynamic steps and scoped drill-down.
+- Extract a bounded downstream scene and grid-layout layer shared by SVG and TUI
+  while preserving the typed C4 model and byte-identical SVG output.
+- Make TUI human presentation deterministic `en_US` across session locales.
 - Make the desktop MIME handler use the native terminal viewer.
 - Add view selection, search, pan/zoom, details, relationship highlighting,
   dynamic steps and scoped-view drill-down.

@@ -20,12 +20,6 @@
 #define TUI_SEARCH_LIMIT 96U
 
 typedef struct {
-    const sc_element *element;
-    int x;
-    int y;
-} sc_tui_node;
-
-typedef struct {
     int top;
     int left;
     int height;
@@ -43,60 +37,10 @@ typedef struct {
     int pan_y;
     int help;
     int colors;
-    int italian;
 } sc_tui_state;
 
 static void tui_error(char *error, size_t error_size, const char *message) {
     if (error && error_size) (void)snprintf(error, error_size, "%s", message);
-}
-
-static int node_index(const sc_tui_node *nodes, size_t count, const char *id) {
-    for (size_t i = 0; i < count; i++)
-        if (strcmp(nodes[i].element->id, id) == 0) return (int)i;
-    return -1;
-}
-
-static int collect_nodes(const sc_model *model, const sc_view *view,
-                         sc_tui_node **nodes_out, size_t *count_out) {
-    sc_tui_node *nodes = calloc(SC_MAX_VIEW_REFS, sizeof(*nodes));
-    if (!nodes) return -1;
-    size_t count = 0;
-    for (size_t i = 0; i < view->element_count; i++) {
-        const sc_element *element = sc_find_element(model, view->elements[i].id);
-        if (element && node_index(nodes, count, element->id) < 0) {
-            if (count >= SC_MAX_VIEW_REFS) { free(nodes); return -1; }
-            nodes[count++].element = element;
-        }
-    }
-    if (count == 0) {
-        for (size_t i = 0; i < view->relationship_count; i++) {
-            const sc_relationship *relationship =
-                sc_find_relationship(model, view->relationships[i].id);
-            if (!relationship) continue;
-            const sc_element *source = sc_find_element(model, relationship->source_id);
-            const sc_element *destination =
-                sc_find_element(model, relationship->destination_id);
-            if (source && node_index(nodes, count, source->id) < 0) {
-                if (count >= SC_MAX_VIEW_REFS) { free(nodes); return -1; }
-                nodes[count++].element = source;
-            }
-            if (destination && node_index(nodes, count, destination->id) < 0) {
-                if (count >= SC_MAX_VIEW_REFS) { free(nodes); return -1; }
-                nodes[count++].element = destination;
-            }
-        }
-    }
-    if (count == 0) { free(nodes); return -1; }
-    size_t columns = 1;
-    while (columns * columns < count && columns < TUI_COLUMNS_MAX) columns++;
-    if (columns > 3 && count < columns * (columns - 1U)) columns--;
-    for (size_t i = 0; i < count; i++) {
-        nodes[i].x = 2 + (int)(i % columns) * (TUI_NODE_WIDTH + TUI_NODE_GAP_X);
-        nodes[i].y = 2 + (int)(i / columns) * (TUI_NODE_HEIGHT + TUI_NODE_GAP_Y);
-    }
-    *nodes_out = nodes;
-    *count_out = count;
-    return 0;
 }
 
 static size_t utf8_prefix(const char *text, size_t wanted) {
@@ -165,41 +109,38 @@ static void vertical_virtual(const sc_tui_canvas *canvas, int x, int from, int t
     for (int y = first; y <= last; y++) put_virtual(canvas, y, x, value, attributes);
 }
 
-static int element_pair(sc_element_kind kind) {
-    switch (kind) {
-    case SC_ELEMENT_PERSON: return 2;
-    case SC_ELEMENT_SOFTWARE_SYSTEM:
-    case SC_ELEMENT_SOFTWARE_SYSTEM_INSTANCE: return 3;
-    case SC_ELEMENT_CONTAINER:
-    case SC_ELEMENT_CONTAINER_INSTANCE: return 4;
-    case SC_ELEMENT_COMPONENT: return 5;
-    case SC_ELEMENT_DEPLOYMENT_NODE: return 6;
-    case SC_ELEMENT_INFRASTRUCTURE_NODE: return 7;
+static int scene_pair(sc_scene_style style) {
+    switch (style) {
+    case SC_SCENE_STYLE_PERSON: return 2;
+    case SC_SCENE_STYLE_PRIMARY: return 3;
+    case SC_SCENE_STYLE_SECONDARY: return 4;
+    case SC_SCENE_STYLE_TERTIARY: return 5;
+    case SC_SCENE_STYLE_GROUP: return 6;
+    case SC_SCENE_STYLE_INFRASTRUCTURE: return 7;
+    case SC_SCENE_STYLE_EXTERNAL:
+    case SC_SCENE_STYLE_NEUTRAL: return 1;
     }
     return 1;
 }
 
-static void draw_relationships(const sc_model *model, const sc_view *view,
-                               const sc_tui_node *nodes, size_t node_count,
+static void draw_relationships(const sc_scene *scene,
                                const sc_tui_canvas *canvas, size_t selected,
                                size_t dynamic_step, int colors) {
-    for (size_t i = 0; i < view->relationship_count; i++) {
-        const sc_relationship *relationship =
-            sc_find_relationship(model, view->relationships[i].id);
-        if (!relationship) continue;
-        int source = node_index(nodes, node_count, relationship->source_id);
-        int destination = node_index(nodes, node_count, relationship->destination_id);
-        if (source < 0 || destination < 0 || source == destination) continue;
-        int sx = nodes[source].x + TUI_NODE_WIDTH / 2;
-        int sy = nodes[source].y + TUI_NODE_HEIGHT / 2;
-        int dx = nodes[destination].x + TUI_NODE_WIDTH / 2;
-        int dy = nodes[destination].y + TUI_NODE_HEIGHT / 2;
+    for (size_t i = 0; i < scene->edge_count; i++) {
+        const sc_scene_edge *edge = &scene->edges[i];
+        if (edge->source_index >= scene->node_count
+            || edge->destination_index >= scene->node_count
+            || edge->source_index == edge->destination_index) continue;
+        const sc_scene_node *source = &scene->nodes[edge->source_index];
+        const sc_scene_node *destination = &scene->nodes[edge->destination_index];
+        int sx = source->x + source->width / 2;
+        int sy = source->y + source->height / 2;
+        int dx = destination->x + destination->width / 2;
+        int dy = destination->y + destination->height / 2;
         int middle = sx + (dx - sx) / 2;
-        int active = view->kind != SC_VIEW_DYNAMIC || i == dynamic_step;
-        int adjacent = selected < node_count
-                       && (strcmp(nodes[selected].element->id, relationship->source_id) == 0
-                           || strcmp(nodes[selected].element->id,
-                                     relationship->destination_id) == 0);
+        int active = strcmp(scene->kind, "dynamic") != 0 || i == dynamic_step;
+        int adjacent = selected < scene->node_count
+                       && (selected == edge->source_index || selected == edge->destination_index);
         chtype attributes = 0;
         if (active || adjacent) attributes |= A_BOLD;
         if (colors) attributes |= COLOR_PAIR(active ? 1 : 8);
@@ -236,42 +177,41 @@ static void virtual_text(const sc_tui_canvas *canvas, int y, int x, const char *
     if (attributes) attroff(attributes);
 }
 
-static void draw_node(const sc_tui_node *node, const sc_tui_canvas *canvas,
+static void draw_node(const sc_scene_node *node, const sc_tui_canvas *canvas,
                       int selected, int colors) {
     int x = node->x, y = node->y;
-    if (x + TUI_NODE_WIDTH < canvas->pan_x || x >= canvas->pan_x + canvas->width
-        || y + TUI_NODE_HEIGHT < canvas->pan_y
+    if (x + node->width < canvas->pan_x || x >= canvas->pan_x + canvas->width
+        || y + node->height < canvas->pan_y
         || y >= canvas->pan_y + canvas->height) return;
     chtype attributes = selected ? A_BOLD | A_REVERSE : A_BOLD;
-    if (colors) attributes |= COLOR_PAIR(element_pair(node->element->kind));
-    for (int row = 1; row < TUI_NODE_HEIGHT - 1; row++)
-        for (int column = 1; column < TUI_NODE_WIDTH - 1; column++)
+    if (colors) attributes |= COLOR_PAIR(scene_pair(node->style));
+    for (int row = 1; row < node->height - 1; row++)
+        for (int column = 1; column < node->width - 1; column++)
             put_virtual(canvas, y + row, x + column, ' ', attributes);
-    horizontal_virtual(canvas, y, x + 1, x + TUI_NODE_WIDTH - 2, ACS_HLINE, attributes);
-    horizontal_virtual(canvas, y + TUI_NODE_HEIGHT - 1, x + 1,
-                       x + TUI_NODE_WIDTH - 2, ACS_HLINE, attributes);
-    vertical_virtual(canvas, x, y + 1, y + TUI_NODE_HEIGHT - 2, ACS_VLINE, attributes);
-    vertical_virtual(canvas, x + TUI_NODE_WIDTH - 1, y + 1,
-                     y + TUI_NODE_HEIGHT - 2, ACS_VLINE, attributes);
+    horizontal_virtual(canvas, y, x + 1, x + node->width - 2, ACS_HLINE, attributes);
+    horizontal_virtual(canvas, y + node->height - 1, x + 1,
+                       x + node->width - 2, ACS_HLINE, attributes);
+    vertical_virtual(canvas, x, y + 1, y + node->height - 2, ACS_VLINE, attributes);
+    vertical_virtual(canvas, x + node->width - 1, y + 1,
+                     y + node->height - 2, ACS_VLINE, attributes);
     put_virtual(canvas, y, x, ACS_ULCORNER, attributes);
-    put_virtual(canvas, y, x + TUI_NODE_WIDTH - 1, ACS_URCORNER, attributes);
-    put_virtual(canvas, y + TUI_NODE_HEIGHT - 1, x, ACS_LLCORNER, attributes);
-    put_virtual(canvas, y + TUI_NODE_HEIGHT - 1, x + TUI_NODE_WIDTH - 1,
+    put_virtual(canvas, y, x + node->width - 1, ACS_URCORNER, attributes);
+    put_virtual(canvas, y + node->height - 1, x, ACS_LLCORNER, attributes);
+    put_virtual(canvas, y + node->height - 1, x + node->width - 1,
                 ACS_LRCORNER, attributes);
     char kind[64];
-    (void)snprintf(kind, sizeof(kind), "[%s]", sc_element_kind_name(node->element->kind));
-    virtual_text(canvas, y + 1, x + 2, node->element->name, TUI_NODE_WIDTH - 4, attributes);
-    virtual_text(canvas, y + 2, x + 2, kind, TUI_NODE_WIDTH - 4, attributes);
-    if (node->element->technology[0])
-        virtual_text(canvas, y + 3, x + 2, node->element->technology,
-                     TUI_NODE_WIDTH - 4, attributes);
-    virtual_text(canvas, y + 5, x + 2, node->element->id,
-                 TUI_NODE_WIDTH - 4, attributes);
+    (void)snprintf(kind, sizeof(kind), "[%s]", node->kind);
+    virtual_text(canvas, y + 1, x + 2, node->name, node->width - 4, attributes);
+    virtual_text(canvas, y + 2, x + 2, kind, node->width - 4, attributes);
+    if (node->subtitle[0])
+        virtual_text(canvas, y + 3, x + 2, node->subtitle,
+                     node->width - 4, attributes);
+    virtual_text(canvas, y + 5, x + 2, node->id, node->width - 4, attributes);
 }
 
 static void draw_views(const sc_tui_state *state, int top, int width, int height) {
     if (width <= 0) return;
-    add_bounded_text(top, 1, state->italian ? "Viste" : "Views", width - 2,
+    add_bounded_text(top, 1, "Views", width - 2,
                      A_BOLD | (state->colors ? COLOR_PAIR(1) : 0));
     size_t visible_count = height > 2 ? (size_t)height - 2U : 0U;
     size_t start = 0;
@@ -315,42 +255,38 @@ static int draw_wrapped(int row, int column, int width, int limit_row,
     return row + 1;
 }
 
-static void draw_details(const sc_tui_state *state, const sc_tui_node *nodes,
+static void draw_details(const sc_tui_state *state, const sc_scene_node *nodes,
                          size_t count, int top, int left, int width, int height) {
     if (width <= 0 || count == 0 || state->selected >= count) return;
-    const sc_element *element = nodes[state->selected].element;
+    const sc_scene_node *node = &nodes[state->selected];
     chtype heading = A_BOLD | (state->colors ? COLOR_PAIR(1) : 0);
     int row = top;
-    add_bounded_text(row++, left + 1, state->italian ? "Dettagli" : "Details",
-                     width - 2, heading);
+    add_bounded_text(row++, left + 1, "Details", width - 2, heading);
     row = draw_wrapped(row, left + 1, width - 2, top + height,
-                       state->italian ? "Nome" : "Name", element->name, heading);
+                       "Name", node->name, heading);
     row = draw_wrapped(row, left + 1, width - 2, top + height,
-                       state->italian ? "Tipo" : "Kind",
-                       sc_element_kind_name(element->kind), heading);
-    if (element->technology[0])
+                       "Kind", node->kind, heading);
+    if (node->subtitle[0])
         row = draw_wrapped(row, left + 1, width - 2, top + height,
-                           state->italian ? "Tecnologia" : "Technology",
-                           element->technology, heading);
-    if (element->description[0])
+                           "Technology", node->subtitle, heading);
+    if (node->description[0])
         row = draw_wrapped(row, left + 1, width - 2, top + height,
-                           state->italian ? "Descrizione" : "Description",
-                           element->description, heading);
-    if (element->tags[0])
+                           "Description", node->description, heading);
+    if (node->tags[0])
         (void)draw_wrapped(row, left + 1, width - 2, top + height,
-                           "Tag", element->tags, heading);
+                           "Tags", node->tags, heading);
 }
 
-static void ensure_selected_visible(sc_tui_state *state, const sc_tui_node *nodes,
+static void ensure_selected_visible(sc_tui_state *state, const sc_scene_node *nodes,
                                     size_t count, int width, int height) {
     if (count == 0 || state->selected >= count || width < 1 || height < 1) return;
-    const sc_tui_node *node = &nodes[state->selected];
+    const sc_scene_node *node = &nodes[state->selected];
     if (node->x < state->pan_x) state->pan_x = node->x;
-    else if (node->x + TUI_NODE_WIDTH >= state->pan_x + width)
-        state->pan_x = node->x + TUI_NODE_WIDTH - width + 1;
+    else if (node->x + node->width >= state->pan_x + width)
+        state->pan_x = node->x + node->width - width + 1;
     if (node->y < state->pan_y) state->pan_y = node->y;
-    else if (node->y + TUI_NODE_HEIGHT >= state->pan_y + height)
-        state->pan_y = node->y + TUI_NODE_HEIGHT - height + 1;
+    else if (node->y + node->height >= state->pan_y + height)
+        state->pan_y = node->y + node->height - height + 1;
     if (state->pan_x < 0) state->pan_x = 0;
     if (state->pan_y < 0) state->pan_y = 0;
 }
@@ -373,23 +309,23 @@ static int contains_folded(const char *text, const char *query) {
     return 0;
 }
 
-static void search_nodes(sc_tui_state *state, const sc_tui_node *nodes, size_t count) {
+static void search_nodes(sc_tui_state *state, const sc_scene_node *nodes, size_t count) {
     char query[TUI_SEARCH_LIMIT + 1] = {0};
     int row = LINES > 0 ? LINES - 1 : 0;
     move(row, 0); clrtoeol();
-    add_bounded_text(row, 0, state->italian ? " Cerca: " : " Search: ", COLS, A_REVERSE);
-    int prompt = state->italian ? 8 : 9;
+    add_bounded_text(row, 0, " Search: ", COLS, A_REVERSE);
+    int prompt = 9;
     echo(); curs_set(1);
     int result = mvgetnstr(row, prompt, query, (int)TUI_SEARCH_LIMIT);
     noecho(); curs_set(0);
     if (result == ERR || !query[0]) return;
     for (size_t i = 0; i < count; i++) {
-        const sc_element *element = nodes[i].element;
-        if (contains_folded(element->name, query)
-            || contains_folded(element->description, query)
-            || contains_folded(element->technology, query)
-            || contains_folded(element->tags, query)
-            || contains_folded(element->id, query)) {
+        const sc_scene_node *node = &nodes[i];
+        if (contains_folded(node->name, query)
+            || contains_folded(node->description, query)
+            || contains_folded(node->subtitle, query)
+            || contains_folded(node->tags, query)
+            || contains_folded(node->id, query)) {
             state->selected = i;
             return;
         }
@@ -406,9 +342,9 @@ static void switch_view(sc_tui_state *state, size_t index) {
     state->pan_y = 0;
 }
 
-static void drill_down(sc_tui_state *state, const sc_tui_node *nodes, size_t count) {
+static void drill_down(sc_tui_state *state, const sc_scene_node *nodes, size_t count) {
     if (state->selected >= count) return;
-    const char *id = nodes[state->selected].element->id;
+    const char *id = nodes[state->selected].id;
     for (size_t i = 0; i < state->model->view_count; i++) {
         if (strcmp(state->model->views[i].scope_id, id) == 0) {
             switch_view(state, i);
@@ -419,22 +355,15 @@ static void drill_down(sc_tui_state *state, const sc_tui_node *nodes, size_t cou
 }
 
 static void draw_help(const sc_tui_state *state) {
+    (void)state;
     if (COLS < 8 || LINES < 5) return;
-    const char *lines_it[] = {
-        "Synapse Chart · Aiuto", "", "Tab/n, p: nodo successivo/precedente",
-        "Frecce: sposta il diagramma", "[/]: vista precedente/successiva",
-        "Invio: approfondisci", "/: cerca", "</>: passo dinamico",
-        "Home: origine", "?: chiudi aiuto", "q/Esc: esci"
-    };
-    const char *lines_en[] = {
+    const char *lines[] = {
         "Synapse Chart · Help", "", "Tab/n, p: next/previous node",
         "Arrows: pan diagram", "[/]: previous/next view", "Enter: drill down",
         "/: search", "</>: dynamic step", "Home: origin", "?: close help",
         "q/Esc: quit"
     };
-    const char **lines = state->italian ? lines_it : lines_en;
-    size_t count = state->italian ? sizeof(lines_it) / sizeof(lines_it[0])
-                                  : sizeof(lines_en) / sizeof(lines_en[0]);
+    size_t count = sizeof(lines) / sizeof(lines[0]);
     int width = 48, height = (int)count + 2;
     if (width > COLS - 2) width = COLS - 2;
     if (height > LINES - 2) height = LINES - 2;
@@ -474,10 +403,8 @@ int sc_run_tui(const sc_model *model, const sc_view *initial_view,
         tui_error(error, error_size, "initial view is outside the model");
         return -1;
     }
-    (void)setlocale(LC_ALL, "");
-    const char *locale = setlocale(LC_MESSAGES, NULL);
-    sc_tui_state state = {.model = model, .view_index = initial_index,
-                          .italian = locale && strncmp(locale, "it", 2) == 0};
+    (void)setlocale(LC_CTYPE, "");
+    sc_tui_state state = {.model = model, .view_index = initial_index};
     WINDOW *screen = initscr();
     if (!screen) {
         tui_error(error, error_size, "cannot initialize native TUI");
@@ -488,16 +415,27 @@ int sc_run_tui(const sc_model *model, const sc_view *initial_view,
     int done = 0, failed = 0;
     while (!done) {
         const sc_view *view = &model->views[state.view_index];
-        sc_tui_node *nodes = NULL; size_t node_count = 0;
-        if (collect_nodes(model, view, &nodes, &node_count) != 0) {
+        sc_scene scene;
+        sc_scene_init(&scene);
+        const sc_grid_layout layout = {
+            .node_width = TUI_NODE_WIDTH, .node_height = TUI_NODE_HEIGHT,
+            .gap_x = TUI_NODE_GAP_X, .gap_y = TUI_NODE_GAP_Y,
+            .origin_x = 2, .origin_y = 2,
+            .maximum_columns = TUI_COLUMNS_MAX, .reduce_columns_above = 3
+        };
+        if (sc_scene_build_c4(model, view, &scene, error, error_size) != 0
+            || sc_scene_layout_grid(&scene, &layout, NULL, NULL,
+                                    error, error_size) != 0) {
+            sc_scene_free(&scene);
             failed = 1;
-            tui_error(error, error_size, "view has no renderable terminal nodes");
+            if (!error[0]) tui_error(error, error_size,
+                                     "view has no renderable terminal nodes");
             break;
         }
-        if (state.selected >= node_count) state.selected = node_count - 1U;
-        if (view->relationship_count == 0) state.dynamic_step = 0;
-        else if (state.dynamic_step >= view->relationship_count)
-            state.dynamic_step = view->relationship_count - 1U;
+        if (state.selected >= scene.node_count) state.selected = scene.node_count - 1U;
+        if (scene.edge_count == 0) state.dynamic_step = 0;
+        else if (state.dynamic_step >= scene.edge_count)
+            state.dynamic_step = scene.edge_count - 1U;
         erase();
         int rows, columns; getmaxyx(stdscr, rows, columns);
         int body_top = 1, body_height = rows > 2 ? rows - 2 : 0;
@@ -506,11 +444,12 @@ int sc_run_tui(const sc_model *model, const sc_view *initial_view,
         int canvas_left = left_width;
         int canvas_width = columns - left_width - detail_width;
         if (canvas_width < 1) canvas_width = 1;
-        ensure_selected_visible(&state, nodes, node_count, canvas_width, body_height);
+        ensure_selected_visible(&state, scene.nodes, scene.node_count,
+                                canvas_width, body_height);
         chtype header = A_BOLD | (state.colors ? COLOR_PAIR(1) : 0);
         char title[SC_TITLE_LIMIT + 80];
         (void)snprintf(title, sizeof(title), " Synapse Chart · %s · %s ",
-                       view->title, sc_view_kind_name(view->kind));
+                       scene.title, scene.kind);
         add_bounded_text(0, 0, title, columns, header);
         if (left_width) {
             draw_views(&state, body_top, left_width, body_height);
@@ -520,43 +459,40 @@ int sc_run_tui(const sc_model *model, const sc_view *initial_view,
         sc_tui_canvas canvas = {.top = body_top, .left = canvas_left,
                                 .height = body_height, .width = canvas_width,
                                 .pan_x = state.pan_x, .pan_y = state.pan_y};
-        draw_relationships(model, view, nodes, node_count, &canvas, state.selected,
+        draw_relationships(&scene, &canvas, state.selected,
                            state.dynamic_step, state.colors);
-        for (size_t i = 0; i < node_count; i++)
-            draw_node(&nodes[i], &canvas, i == state.selected, state.colors);
+        for (size_t i = 0; i < scene.node_count; i++)
+            draw_node(&scene.nodes[i], &canvas, i == state.selected, state.colors);
         if (detail_width) {
             int detail_left = columns - detail_width;
             for (int y = body_top; y < body_top + body_height; y++)
                 (void)mvaddch(y, detail_left, ACS_VLINE);
-            draw_details(&state, nodes, node_count, body_top, detail_left,
+            draw_details(&state, scene.nodes, scene.node_count, body_top, detail_left,
                          detail_width, body_height);
         }
         if (rows > 1) {
             char status[512];
-            if (view->kind == SC_VIEW_DYNAMIC && view->relationship_count)
+            if (strcmp(scene.kind, "dynamic") == 0 && scene.edge_count)
                 (void)snprintf(status, sizeof(status),
-                               state.italian
-                                   ? " %zu/%zu nodi · passo %zu/%zu · Tab nodo · [/] vista · frecce sposta · / cerca · ? aiuto · q "
-                                   : " %zu/%zu nodes · step %zu/%zu · Tab node · [/] view · arrows pan · / search · ? help · q ",
-                               state.selected + 1U, node_count, state.dynamic_step + 1U,
-                               view->relationship_count);
+                               " %zu/%zu nodes · step %zu/%zu · Tab node · [/] view · arrows pan · / search · ? help · q ",
+                               state.selected + 1U, scene.node_count,
+                               state.dynamic_step + 1U, scene.edge_count);
             else
                 (void)snprintf(status, sizeof(status),
-                               state.italian
-                                   ? " %zu/%zu nodi · Tab nodo · [/] vista · frecce sposta · / cerca · Invio approfondisci · ? · q "
-                                   : " %zu/%zu nodes · Tab node · [/] view · arrows pan · / search · Enter drill · ? · q ",
-                               state.selected + 1U, node_count);
+                               " %zu/%zu nodes · Tab node · [/] view · arrows pan · / search · Enter drill · ? · q ",
+                               state.selected + 1U, scene.node_count);
             attron(A_REVERSE);
             (void)mvaddnstr(rows - 1, 0, status, columns);
-            for (int x = (int)strlen(status); x < columns; x++) (void)mvaddch(rows - 1, x, ' ');
+            for (int x = (int)strlen(status); x < columns; x++)
+                (void)mvaddch(rows - 1, x, ' ');
             attroff(A_REVERSE);
         }
         refresh();
         if (state.help) { draw_help(&state); state.help = 0; }
         int content_right = 0, content_bottom = 0;
-        for (size_t i = 0; i < node_count; i++) {
-            int right = nodes[i].x + TUI_NODE_WIDTH + 2;
-            int bottom = nodes[i].y + TUI_NODE_HEIGHT + 2;
+        for (size_t i = 0; i < scene.node_count; i++) {
+            int right = scene.nodes[i].x + scene.nodes[i].width + 2;
+            int bottom = scene.nodes[i].y + scene.nodes[i].height + 2;
             if (right > content_right) content_right = right;
             if (bottom > content_bottom) content_bottom = bottom;
         }
@@ -565,11 +501,13 @@ int sc_run_tui(const sc_model *model, const sc_view *initial_view,
         int key = getch();
         if (key == 'q' || key == 27) done = 1;
         else if (key == '\t' || key == 'n') {
-            state.selected = (state.selected + 1U) % node_count;
-            ensure_selected_visible(&state, nodes, node_count, canvas_width, body_height);
+            state.selected = (state.selected + 1U) % scene.node_count;
+            ensure_selected_visible(&state, scene.nodes, scene.node_count,
+                                    canvas_width, body_height);
         } else if (key == KEY_BTAB || key == 'p') {
-            state.selected = state.selected ? state.selected - 1U : node_count - 1U;
-            ensure_selected_visible(&state, nodes, node_count, canvas_width, body_height);
+            state.selected = state.selected ? state.selected - 1U : scene.node_count - 1U;
+            ensure_selected_visible(&state, scene.nodes, scene.node_count,
+                                    canvas_width, body_height);
         } else if (key == KEY_LEFT) state.pan_x = state.pan_x >= 4 ? state.pan_x - 4 : 0;
         else if (key == KEY_RIGHT)
             state.pan_x = state.pan_x + 4 < max_pan_x ? state.pan_x + 4 : max_pan_x;
@@ -579,18 +517,21 @@ int sc_run_tui(const sc_model *model, const sc_view *initial_view,
         else if (key == '[' && state.view_index > 0) switch_view(&state, state.view_index - 1U);
         else if (key == ']' && state.view_index + 1U < model->view_count)
             switch_view(&state, state.view_index + 1U);
-        else if ((key == '\n' || key == KEY_ENTER)) drill_down(&state, nodes, node_count);
+        else if (key == '\n' || key == KEY_ENTER)
+            drill_down(&state, scene.nodes, scene.node_count);
         else if (key == '/') {
-            search_nodes(&state, nodes, node_count);
-            ensure_selected_visible(&state, nodes, node_count, canvas_width, body_height);
-        } else if (key == '>' && view->kind == SC_VIEW_DYNAMIC
-                   && state.dynamic_step + 1U < view->relationship_count)
+            search_nodes(&state, scene.nodes, scene.node_count);
+            ensure_selected_visible(&state, scene.nodes, scene.node_count,
+                                    canvas_width, body_height);
+        } else if (key == '>' && strcmp(scene.kind, "dynamic") == 0
+                   && state.dynamic_step + 1U < scene.edge_count)
             state.dynamic_step++;
-        else if (key == '<' && view->kind == SC_VIEW_DYNAMIC && state.dynamic_step > 0)
+        else if (key == '<' && strcmp(scene.kind, "dynamic") == 0
+                 && state.dynamic_step > 0)
             state.dynamic_step--;
         else if (key == KEY_HOME || key == '0') state.pan_x = state.pan_y = 0;
         else if (key == '?') state.help = 1;
-        free(nodes);
+        sc_scene_free(&scene);
     }
     endwin();
     return failed ? -1 : 0;

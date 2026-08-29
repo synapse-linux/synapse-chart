@@ -25,8 +25,15 @@ parity.
 
 The browser-independent native C TUI provides view selection, canvas panning,
 node search and details, relationship highlighting, dynamic-step navigation and
-scoped-view drill-down. The desktop MIME handler starts this terminal viewer;
+scoped-view drill-down. Its human presentation is deterministic `en_US` under
+every session locale. The desktop MIME handler starts this terminal viewer;
 Synapse Files uses fixed direct argv through Foot.
+
+C4 remains a typed chart family. A bounded downstream scene and grid-layout
+layer now supplies geometry and semantic presentation styles to both SVG and
+TUI rendering without flattening C4 domain semantics. This is the extraction
+boundary for future typed chart families, including a separately modeled
+knowledge graph.
 
 The optional interactive HTML export provides the corresponding graphical
 view-selection, pan/zoom, search, details, highlighting, dynamic steps and

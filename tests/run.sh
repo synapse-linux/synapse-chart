@@ -148,6 +148,10 @@ if command -v script >/dev/null && [[ -z ${ASAN_OPTIONS:-} ]]; then
   grep -aFq 'Synapse Chart' "$root/tui.log"
   grep -aFq 'SystemContext' "$root/tui.log"
   grep -aFq 'Synapse Platform' "$root/tui.log"
+  printf 'q' | LANG=it_IT.UTF-8 LC_ALL=it_IT.UTF-8 TERM=xterm-256color \
+    script -qfec "stty cols 120 rows 36; '$binary' tui '$root/a.synchart' --view SystemContext" \
+    /dev/null >"$root/tui-it.log" 2>&1
+  cmp "$root/tui.log" "$root/tui-it.log"
   printf 'q' | LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=xterm-256color \
     script -qfec "stty cols 120 rows 36; '$binary' tui '$root/tui-control.json'" \
     /dev/null >"$root/tui-control.log" 2>&1
