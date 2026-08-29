@@ -4,7 +4,7 @@ Review date: 2026-08-26
 
 Machine-readable lock: [`PROVENANCE.lock.json`](PROVENANCE.lock.json)
 
-Synapse Chart is an independently implemented GPL-3.0-or-later C17 program. It
+Synapse Chart is an independently implemented MIT C17 program. It
 is a C4-compatible compiler and renderer; it is **not** the official Structurizr
 renderer and is not endorsed by Structurizr Limited or Simon Brown.
 
@@ -64,7 +64,7 @@ bounded DSL compatibility profile. Product surfaces must say “C4-compatible”
 
 ## Linked system libraries
 
-The executable dynamically links the released GPL-3.0-or-later
+The executable dynamically links the released MIT
 `libsynapse-core` and system-provided json-c, libarchive, OpenSSL libcrypto and
 ncursesw. Their binaries and source are not vendored into this repository.
 Package metadata declares these dependencies separately.

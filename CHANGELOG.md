@@ -2,6 +2,8 @@
 
 ## Unreleased — 0.1.0-alpha.1
 
+- Re-license the independently implemented first-party source under the MIT
+  License while retaining all external C4 and Structurizr provenance records.
 - Add bounded Structurizr JSON import and typed C4 model.
 - Add direct safe-profile Structurizr DSL parsing with disabled includes,
   scripts, plugins and external resolution.
