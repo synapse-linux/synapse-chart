@@ -145,6 +145,7 @@ void sc_knowledge_graph_free(sc_knowledge_graph *graph) {
         free(graph->nodes[i].title);
         free(graph->nodes[i].tags);
     }
+    free(graph->scope);
     free(graph->nodes);
     free(graph->edges);
     sc_knowledge_graph_init(graph);
@@ -176,8 +177,10 @@ static int parse_nodes(json_object *array, sc_knowledge_graph *graph,
         const char *id = item ? json_string(item, "id", SC_KNOWLEDGE_ID_LIMIT, 1) : NULL;
         const char *title = item ? json_string(item, "title", SC_TITLE_LIMIT, 1) : NULL;
         const char *hash = item ? json_string(item, "sourceSha256", 64, 1) : NULL;
+        const char *status = item ? json_string(item, "status", 16, 1) : NULL;
         size_t source_bytes = 0;
-        if (!id || !title || !hash || !valid_note_id(id) || !valid_hash(hash)
+        if (!id || !title || !hash || !status || !valid_note_id(id) || !valid_hash(hash)
+            || (strcmp(status, "parsed") != 0 && strcmp(status, "invalid") != 0)
             || (i && strcmp(graph->nodes[i - 1U].id, id) >= 0)
             || json_size(item, "sourceBytes", UINT32_MAX, &source_bytes) != 0
             || !json_object_object_get_ex(item, "aliases", &aliases)
@@ -201,6 +204,7 @@ static int parse_nodes(json_object *array, sc_knowledge_graph *graph,
         graph->nodes[i].title = copy_text(title, SC_TITLE_LIMIT);
         graph->nodes[i].tags = join_tags(tags, error, error_size);
         graph->nodes[i].source_bytes = source_bytes;
+        graph->nodes[i].parsed = strcmp(status, "parsed") == 0;
         if (!graph->nodes[i].id || !graph->nodes[i].title || !graph->nodes[i].tags)
             return -1;
         memcpy(graph->nodes[i].source_sha256, hash, 65U);
@@ -284,9 +288,13 @@ int sc_knowledge_graph_try_load(const char *path, sc_knowledge_graph *graph,
     }
     sc_knowledge_graph_init(graph);
     const char *hash = json_string(root, "vaultSha256", 64, 1);
+    const char *scope = json_string(root, "scope", SC_KNOWLEDGE_ID_LIMIT, 1);
     json_object *summary = NULL, *nodes = NULL, *edges = NULL, *unresolved = NULL;
-    size_t expected_nodes = 0, expected_edges = 0, expected_unresolved = 0;
-    int valid = hash && valid_hash(hash)
+    size_t expected_nodes = 0, expected_edges = 0, expected_unresolved = 0, depth = 0;
+    int valid = hash && valid_hash(hash) && scope
+                && json_size(root, "depth", 8U, &depth) == 0
+                && ((scope[0] == '\0' && depth == 0U)
+                    || (scope[0] != '\0' && valid_note_id(scope)))
                 && json_object_object_get_ex(root, "summary", &summary)
                 && json_object_is_type(summary, json_type_object)
                 && json_size(summary, "nodes", SC_MAX_ELEMENTS, &expected_nodes) == 0
@@ -300,13 +308,21 @@ int sc_knowledge_graph_try_load(const char *path, sc_knowledge_graph *graph,
                 && json_object_array_length(unresolved) == expected_unresolved;
     if (!valid || parse_nodes(nodes, graph, error, error_size) != 0
         || parse_edges(edges, graph, error, error_size) != 0
-        || graph->node_count != expected_nodes || graph->edge_count != expected_edges) {
+        || graph->node_count != expected_nodes || graph->edge_count != expected_edges
+        || (scope[0] && node_index(graph, scope) < 0)) {
         if (!error[0]) set_error(error, error_size, "invalid synapse.knowledge.graph/v1 input");
         sc_knowledge_graph_free(graph);
         json_object_put(root);
         return -1;
     }
+    graph->scope = copy_text(scope, SC_KNOWLEDGE_ID_LIMIT);
+    if (!graph->scope) {
+        sc_knowledge_graph_free(graph);
+        json_object_put(root);
+        return -1;
+    }
     memcpy(graph->vault_sha256, hash, 65U);
+    graph->depth = (unsigned)depth;
     graph->unresolved_count = expected_unresolved;
     json_object_put(root);
     return 0;
@@ -341,8 +357,8 @@ int sc_scene_build_knowledge(const sc_knowledge_graph *graph, sc_scene *scene,
             .description = note->id,
             .subtitle = "",
             .tags = note->tags,
-            .kind = "note",
-            .style = SC_SCENE_STYLE_NOTE
+            .kind = note->parsed ? "note" : "invalid-note",
+            .style = note->parsed ? SC_SCENE_STYLE_NOTE : SC_SCENE_STYLE_EXTERNAL
         };
     }
     for (size_t i = 0; i < graph->edge_count; i++) {

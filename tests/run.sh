@@ -140,8 +140,11 @@ assert i['views']==[{'key':'global','title':'Knowledge Graph','kind':'knowledge-
 s=open(svg_path,encoding='utf-8').read(); h=open(html_path,encoding='utf-8').read()
 assert s.startswith('<?xml') and 'Knowledge Graph' in s
 assert all(value in s for value in ('Architecture.md','Home.md','docs/Guide.md'))
-positions=re.findall(r'<rect x="(\d+)" y="(\d+)" width="280" height="140"',s)
+positions=[tuple(map(int,x)) for x in re.findall(r'<rect x="(\d+)" y="(\d+)" width="280" height="140"',s)]
 assert len(positions)==5 and len(set(positions))==5
+for index,left in enumerate(positions):
+ for right in positions[index+1:]:
+  assert not (abs(left[0]-right[0])<316 and abs(left[1]-right[1])<176)
 assert 'synapse.chart.scene/v1' in h and 'Synapse Knowledge Graph' in h
 assert 'pointerdown' in h and 'Search notes' in h and "textContent" in h
 assert '<script src=' not in h and 'https://' not in h
@@ -280,6 +283,12 @@ traversal=json.loads(json.dumps(knowledge)); traversal['nodes'][0]['id']='../Esc
 (root/'knowledge-traversal.json').write_text(json.dumps(traversal))
 duplicate=json.loads(json.dumps(knowledge)); duplicate['nodes'][1]['id']=duplicate['nodes'][0]['id']
 (root/'knowledge-duplicate.json').write_text(json.dumps(duplicate))
+status=json.loads(json.dumps(knowledge)); status['nodes'][0]['status']='unknown'
+(root/'knowledge-status.json').write_text(json.dumps(status))
+scope=json.loads(json.dumps(knowledge)); scope['scope']='missing.md'; scope['depth']=1
+(root/'knowledge-scope.json').write_text(json.dumps(scope))
+depth=json.loads(json.dumps(knowledge)); depth['depth']=1
+(root/'knowledge-depth.json').write_text(json.dumps(depth))
 hostile=json.loads(json.dumps(knowledge)); hostile['nodes'][1]['title']='</script><img src=x onerror=alert(1)>'
 (root/'knowledge-hostile.json').write_text(json.dumps(hostile,separators=(',',':')))
 PY
@@ -291,7 +300,7 @@ model['name']='tampered'
 with zipfile.ZipFile(sys.argv[2],'w',compression=zipfile.ZIP_STORED) as out:
  out.writestr('manifest.json',manifest); out.writestr('model.json',json.dumps(model,separators=(',',':')))
 PY
-for bad in dangling.json duplicate.json workspace.dsl include.dsl script.dsl unknown.dsl invalid-utf8.dsl long-line.dsl deep.dsl many-tokens.dsl trailing.json tampered.synchart knowledge-wrong-count.json knowledge-dangling.json knowledge-traversal.json knowledge-duplicate.json; do
+for bad in dangling.json duplicate.json workspace.dsl include.dsl script.dsl unknown.dsl invalid-utf8.dsl long-line.dsl deep.dsl many-tokens.dsl trailing.json tampered.synchart knowledge-wrong-count.json knowledge-dangling.json knowledge-traversal.json knowledge-duplicate.json knowledge-status.json knowledge-scope.json knowledge-depth.json; do
   if $binary inspect "$root/$bad" --format json >/dev/null 2>&1; then
     echo "accepted hostile input: $bad" >&2; exit 1
   fi

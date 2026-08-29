@@ -230,7 +230,9 @@ int sc_scene_layout_force(sc_scene *scene, int node_width, int node_height,
     }
     double area = canvas_width * canvas_height;
     double ideal = sqrt(area / (double)count) * 0.35;
-    if (ideal < 120.0) ideal = 120.0;
+    double node_spacing = node_width + 80.0;
+    if (node_height + 100.0 > node_spacing) node_spacing = node_height + 100.0;
+    if (ideal < node_spacing) ideal = node_spacing;
     unsigned iterations = count < 64U ? 120U : 80U;
     for (unsigned iteration = 0; iteration < iterations; iteration++) {
         memset(move_x, 0, count * sizeof(*move_x));
@@ -289,6 +291,44 @@ int sc_scene_layout_force(sc_scene *scene, int node_width, int node_height,
             if (y[i] > canvas_height - 80.0 - half_height)
                 y[i] = canvas_height - 80.0 - half_height;
         }
+    }
+    for (unsigned pass = 0; pass < 96U; pass++) {
+        int moved = 0;
+        for (size_t i = 0; i < count; i++) {
+            for (size_t j = i + 1U; j < count; j++) {
+                double delta_x = x[j] - x[i], delta_y = y[j] - y[i];
+                double absolute_x = fabs(delta_x), absolute_y = fabs(delta_y);
+                double overlap_x = node_width + 36.0 - absolute_x;
+                double overlap_y = node_height + 36.0 - absolute_y;
+                if (overlap_x <= 0.0 || overlap_y <= 0.0) continue;
+                moved = 1;
+                if (overlap_x <= overlap_y) {
+                    double direction = delta_x < 0.0 ? -1.0 : 1.0;
+                    if (delta_x == 0.0) direction = ((i + j) & 1U) ? 1.0 : -1.0;
+                    double shift = overlap_x / 2.0 + 1.0;
+                    x[i] -= direction * shift; x[j] += direction * shift;
+                } else {
+                    double direction = delta_y < 0.0 ? -1.0 : 1.0;
+                    if (delta_y == 0.0) direction = ((i + j) & 1U) ? 1.0 : -1.0;
+                    double shift = overlap_y / 2.0 + 1.0;
+                    y[i] -= direction * shift; y[j] += direction * shift;
+                }
+                double half_width = node_width / 2.0, half_height = node_height / 2.0;
+                if (x[i] < 80.0 + half_width) x[i] = 80.0 + half_width;
+                if (x[j] < 80.0 + half_width) x[j] = 80.0 + half_width;
+                if (x[i] > canvas_width - 80.0 - half_width)
+                    x[i] = canvas_width - 80.0 - half_width;
+                if (x[j] > canvas_width - 80.0 - half_width)
+                    x[j] = canvas_width - 80.0 - half_width;
+                if (y[i] < 160.0 + half_height) y[i] = 160.0 + half_height;
+                if (y[j] < 160.0 + half_height) y[j] = 160.0 + half_height;
+                if (y[i] > canvas_height - 80.0 - half_height)
+                    y[i] = canvas_height - 80.0 - half_height;
+                if (y[j] > canvas_height - 80.0 - half_height)
+                    y[j] = canvas_height - 80.0 - half_height;
+            }
+        }
+        if (!moved) break;
     }
     for (size_t i = 0; i < count; i++) {
         long left = lround(x[i] - node_width / 2.0);

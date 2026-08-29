@@ -156,6 +156,7 @@ typedef struct {
     char *tags;
     char source_sha256[65];
     size_t source_bytes;
+    int parsed;
 } sc_knowledge_node;
 
 typedef struct {
@@ -167,6 +168,8 @@ typedef struct {
 
 typedef struct {
     char vault_sha256[65];
+    char *scope;
+    unsigned depth;
     sc_knowledge_node *nodes;
     size_t node_count;
     sc_knowledge_edge *edges;
