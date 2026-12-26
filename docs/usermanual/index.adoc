@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: MIT
+= Synapse Chart — User Manual
+:doctype: article
+:toc: left
+:toclevels: 3
+:icons: font
+:sectlinks:
+
+This manual guides end users through installing `synapse-chart`, importing
+Structurizr `.json` and safe-profile `.dsl` workspaces, compiling deterministic
+`.synchart` bundles, rendering Synapse Knowledge graphs, navigating the native
+`ncursesw` terminal viewer, exporting static SVG and offline interactive HTML,
+configuring desktop MIME integration, and troubleshooting common errors.
+
+For system architecture, C4 views, ADRs, and JSON/provenance appendices, see
+link:../arc42/arc42-template.adoc[Architecture Documentation (arc42)].
+
+== Getting Started
+
+=== Prerequisites
+
+* Linux `x86-64` host (no JVM, PlantUML, browser, or Wayland compositor required
+  for CLI/TUI/SVG/HTML export)
+* Build tools: C17 compiler (`cc`), `make`, `pkg-config`
+* Runtime/development libraries: released MIT `libsynapse-core` (`synapse-core`
+  via `pkg-config`, or staged via `CORE_ROOT=<prefix>`), `json-c`, `libarchive`,
+  OpenSSL `libcrypto`, `ncursesw`, and `libm`
+* Optional for desktop MIME launching: `foot` terminal emulator
+* Optional for `synapse-chart view`: `xdg-open` and a local web browser
+
+=== Build, Test, and Install
+
+[source,sh]
+----
+# Build and run the full automated verification suite
+make
+make test
+
+# Check installed version and CLI summary
+./build/synapse-chart --version
+./build/synapse-chart --help
+
+# Optional system install (default PREFIX=/usr)
+make install DESTDIR=/path/to/stage
+----
+
+If `libsynapse-core` is staged outside system `pkg-config` directories during
+development, pass `CORE_ROOT=<prefix>` to `make` and `make test`.
+
+== Importing Structurizr Workspaces (`.json` and `.dsl`)
+
+`synapse-chart` accepts regular, non-symlink files (≤ 16 MiB) in three C4
+source formats:
+
+1. **Structurizr `workspace.json`**
+2. **Safe-profile Structurizr `.dsl`** (detected by `.dsl` suffix)
+3. **Normalized `synapse.chart.model/v1` JSON**
+
+Inspect any workspace in deterministic `en_US` text or versioned JSON
+(`synapse.chart.inspect/v1`):
+
+[source,sh]
+----
+synapse-chart inspect tests/fixtures/workspace.json
+synapse-chart inspect tests/fixtures/workspace.dsl --format json
+----
+
+=== Safe-Profile `.dsl` Scope
+
+The direct `.dsl` parser is strictly data-only and bounded (UTF-8 only, lines
+≤ 16 KiB, ≤ 64 tokens/line, nesting depth ≤ 64):
+
+* **Supported**: `workspace "Name" "Description" { ... }`, `!identifiers
+  hierarchical|flat`, `model { ... }`, `person`, `softwareSystem`, `container`,
+  `component`, relationships (`a -> b "desc" "tech"`), `tags`, `group`,
+  `deploymentEnvironment`, `deploymentNode`, `infrastructureNode`,
+  `containerInstance`, `softwareSystemInstance`, and the five C4 view kinds
+  (`systemContext`, `container`, `component`, `dynamic`, `deployment`) with
+  `title`, `description`, `include`, `exclude`, and `autolayout`.
+* **Bounded and skipped**: `styles`, `properties`, `perspectives`,
+  `configuration`, `branding`, `terminology`, `element`, `relationship`,
+  `theme`/`themes`, `url`, `animation`, `default`.
+* **Explicitly rejected (fail closed)**: `!include`, `!script`, plugins,
+  macros, archetypes, expressions, external resolution, and unrecognized
+  semantic statements.
+
+If an upstream workspace relies on includes or macros, export it to Structurizr
+`workspace.json` first and pass the resulting JSON file to `synapse-chart`.
+
+== Building Deterministic `.synchart` Bundles
+
+Compile any validated C4 input (`.json`, `.dsl`, or normalized model) into a
+data-only `.synchart` ZIP archive containing strictly `manifest.json`
+(`synapse.chart.bundle/v1`) and `model.json` (`synapse.chart.model/v1`):
+
+[source,sh]
+----
+# Set SOURCE_DATE_EPOCH for reproducible archive timestamps (optional; defaults to 0)
+SOURCE_DATE_EPOCH=1787732185 \
+  synapse-chart build tests/fixtures/workspace.dsl \
+  --output architecture.synchart \
+  --format json
+----
+
+Key rules:
+
+* **No overwrite**: `build` refuses to overwrite an existing output file. Remove
+  the previous artifact or write to a new filename.
+* **C4 only**: `.synchart` bundling accepts C4 inputs only; Knowledge graphs
+  are rejected explicitly.
+* **Self-verifying**: Every subsequent `inspect`, `tui`, `export`, or `view`
+  command verifies the archive contains only regular `manifest.json` and
+  `model.json` entries and matches `modelSha256`.
+
+== Rendering Synapse Knowledge Graphs
+
+Synapse Chart consumes exact-major `synapse.knowledge.graph/v1` JSON files
+produced by `synapse-knowledge` (≤ 64 MiB). It never reads or mutates your
+note vault or executes `.obsidian` plugins.
+
+[source,sh]
+----
+# Generate a derived graph with synapse-knowledge (external tool)
+synapse-knowledge graph ~/Notes --format json > notes.graph.json
+
+# Inspect note, edge, and unresolved counts
+synapse-chart inspect notes.graph.json --format json
+
+# Export static SVG or offline interactive HTML (global view only; omit --view)
+synapse-chart export notes.graph.json --artifact svg --output notes.svg
+synapse-chart export notes.graph.json --artifact interactive-html --output notes.html
+
+# Open interactively in the terminal or optional browser
+synapse-chart tui notes.graph.json
+synapse-chart view notes.graph.json
+----
+
+Layout behavior for SVG and interactive HTML:
+
+* **≤ 512 notes**: Deterministic golden-angle sunflower force-directed layout
+  (120 iterations for `< 64` notes, 80 iterations for `64..512` notes, plus up
+  to 96 overlap-separation passes).
+* **> 512 notes**: Deterministic 32-column grid fallback to guarantee bounded
+  runtime.
+
+Knowledge graphs expose only the `global` view and reject C4 `--view`
+selectors.
+
+== Navigating the Native `ncursesw` TUI
+
+The native C terminal viewer (`synapse-chart tui`) needs no browser, no
+Wayland/X11 session, and launches no subprocesses. Its interface is
+deterministic `en_US` under every session locale and honors `NO_COLOR=1`.
+
+[source,sh]
+----
+# Open a C4 .synchart bundle or workspace at a specific view
+synapse-chart tui architecture.synchart --view SystemContext
+
+# Open a Knowledge graph in the terminal
+synapse-chart tui tests/fixtures/knowledge-graph.json
+----
+
+=== TUI Keybindings
+
+[cols="2,5",options="header"]
+|===
+|Key |Action
+
+|`Tab` or `n`
+|Select next element (or note) and pan to keep it visible
+
+|`Shift+Tab` or `p`
+|Select previous element (or note)
+
+|Arrow keys (`←`, `→`, `↑`, `↓`)
+|Pan canvas (4 columns horizontally, 2 rows vertically)
+
+|`[` / `]`
+|Switch to previous / next C4 view (C4 models only)
+
+|`Enter`
+|Drill down into a scoped C4 view matching the selected element ID (C4 only)
+
+|`/`
+|Case-insensitive search across name, description, technology, tags, and ID
+
+|`<` / `>`
+|Step backward / forward through relationships in a C4 `dynamic` view
+
+|`Home` or `0`
+|Reset canvas pan to origin `(0, 0)`
+
+|`?`
+|Open help overlay
+
+|`q` or `Esc`
+|Quit the viewer
+|===
+
+// TODO: capture screenshot of C4 multi-view ncursesw TUI (views sidebar, canvas, details pane)
+// TODO: capture screenshot of Knowledge Graph ncursesw TUI (notes canvas and details pane)
+
+== Exporting Static SVG & Offline Interactive HTML
+
+=== Static SVG (`--artifact svg`)
+
+Exports an XML-escaped, byte-deterministic SVG using elementary shapes and
+`Noto Sans, sans-serif` (no bundled fonts or icons):
+
+[source,sh]
+----
+synapse-chart export architecture.synchart \
+  --view SystemContext \
+  --artifact svg \
+  --output SystemContext.svg \
+  --format json
+----
+
+// TODO: capture screenshot of rendered C4 static SVG export (SystemContext.svg)
+// TODO: capture screenshot of rendered Knowledge Graph static SVG export (sunflower force layout)
+
+=== Offline Interactive HTML (`--artifact interactive-html`)
+
+Exports a single self-contained offline HTML file locked with a strict
+`Content-Security-Policy` (no external scripts, fonts, or network requests;
+model text inserted solely through DOM `textContent`):
+
+[source,sh]
+----
+synapse-chart export architecture.synchart \
+  --view Containers \
+  --artifact interactive-html \
+  --output architecture.html \
+  --format json
+----
+
+Interactive browser controls:
+
+* **View selector** (C4): Switch across all views in the workspace.
+* **Search box**: Filter and highlight matching elements or notes.
+* **Pan & zoom**: Drag with pointer to pan; scroll wheel to zoom; click `Fit`
+  to reset.
+* **Inspect & drill-down**: Click a node for details and adjacent relationship
+  highlighting; double-click or press `Enter` on a C4 element to drill down
+  into its scoped view.
+* **Dynamic stepping** (C4 `dynamic` views): Use `◀` and `▶` buttons to step
+  through ordered interactions.
+
+// TODO: capture screenshot of offline interactive HTML C4 viewer (view switcher, search, detail sidebar)
+// TODO: capture screenshot of offline interactive HTML Knowledge Graph viewer (force layout and note inspector)
+
+=== Optional Private Runtime Viewer (`view`)
+
+To open an interactive HTML view immediately without keeping a permanent file
+in your working directory:
+
+[source,sh]
+----
+synapse-chart view architecture.synchart --view SystemContext --format json
+----
+
+`view` writes a content-addressed mode-`0600` HTML file inside your private
+mode-`0700` `$XDG_RUNTIME_DIR/synapse-chart/` directory, launches `xdg-open`
+directly via `execvp` (5 s timeout), and returns a `synapse.chart.view/v1`
+receipt without printing the private path.
+
+== Desktop MIME & Terminal Integration
+
+`make install` installs:
+
+* `$(DATADIR)/mime/packages/application-vnd.synapse.chart.xml` — registers MIME
+  type `application/vnd.synapse.chart` for `*.synchart` (weight 80).
+* `$(DATADIR)/applications/org.synapse.Chart.desktop` — opens `.synchart` files
+  via `foot --title=Synapse\ Chart synapse-chart tui %f` (`TryExec=foot`).
+
+After installing into a prefix, refresh desktop and MIME caches as needed:
+
+[source,sh]
+----
+update-mime-database /usr/share/mime
+update-desktop-database /usr/share/applications
+----
+
+Synapse Files invokes `synapse-chart tui` through `foot` using fixed direct
+`argv` without invoking a shell or browser.
+
+== Troubleshooting
+
+[cols="3,4",options="header"]
+|===
+|Error / Symptom |Cause & Resolution
+
+|`output already exists or cannot be inspected`
+|`build` and `export` never overwrite existing files. Delete the old output
+file or specify a new `--output` path.
+
+|`native TUI requires an interactive terminal`
+|`synapse-chart tui` detected that stdin or stdout is redirected (not a TTY).
+Run `tui` directly in a terminal, or use `inspect`/`export` in scripts.
+
+|`input must be a regular non-symlink file`
+|Input is a symlink, directory, FIFO, or missing file. Pass the resolved
+regular file path directly.
+
+|`DSL line N: directive is disabled: !include` (or `!script`)
+|The safe DSL profile intentionally disables file includes, scripts, and
+plugins. Inline the required statements or compile externally to Structurizr
+`workspace.json`.
+
+|`knowledge graph has only the global view` / `knowledge graph bundles are not implemented`
+|Omit `--view` when inspecting, exporting, or viewing a
+`synapse.knowledge.graph/v1` file, and do not pass Knowledge graphs to `build`.
+
+|`XDG_RUNTIME_DIR is unavailable` / `viewer directory is not private`
+|`synapse-chart view` requires a user-owned `$XDG_RUNTIME_DIR` and a mode-`0700`
+`synapse-chart` subdirectory. Fix directory permissions or use `tui` / `export`
+instead.
+
+|`interactive viewer is unavailable` / `interactive viewer launch timed out`
+|`xdg-open` is missing, returned non-zero, or did not exit within 5 seconds.
+Use `synapse-chart tui` or `synapse-chart export --artifact interactive-html`.
+|===

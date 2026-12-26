@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+[[section-design-decisions]]
+== Architecture Decisions
+
+Each architectural decision is recorded once under `docs/adr/` and indexed here.
+
+[cols="1,5,2,2",options="header"]
+|===
+|ADR |Title |Status |Date / Supersedes
+
+|link:../../adr/0001-jvm-free-c17-compiler-and-safe-dsl-subset.md[0001]
+|JVM-Free C17 Compiler and Safe Data-Only Structurizr DSL Subset
+|Accepted
+|2026-08-26 / —
+
+|link:../../adr/0002-downstream-typed-scene-and-knowledge-layout.md[0002]
+|Downstream Typed `sc_scene` Layer and Deterministic Sunflower/Grid Knowledge Layout
+|Accepted
+|2026-08-26 / —
+
+|link:../../adr/0003-non-executable-synchart-bundle-and-safe-rendering.md[0003]
+|Non-Executable `.synchart` ZIP Bundle and Escaped SVG / DOM-Safe HTML Rendering
+|Accepted
+|2026-08-26 / —
+
+|link:../../adr/0004-browser-independent-ncursesw-tui-mime-handler.md[0004]
+|Browser-Independent `ncursesw` TUI as Default Desktop MIME Handler
+|Accepted
+|2026-08-26 / —
+|===

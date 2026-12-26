@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT
+[[section-building-block-view]]
+== Building Block View
+
+=== Level 1 — Whitebox Overall System
+
+Synapse Chart compiles into a single C17 executable (`synapse-chart`) composed
+of six cohesive modules defined across `src/chart_internal.h` and seven `.c`
+translation units.
+
+.C4 Container / Level 1 Building Block View of the synapse-chart C17 executable
+image::../../c4/images/02-containers.svg[C4 Container View — Building Block Level 1,width=760]
+
+[cols="2,4,2",options="header"]
+|===
+|Building Block |Responsibility |Key Interfaces & Files
+
+|CLI Dispatcher & Runtime Launcher
+|Parses `inspect`, `build`, `view`, `tui`, `export`, `--version`, and `--help`;
+routes inputs first through `sc_knowledge_graph_try_load` then `sc_model_load`;
+prints text/JSON receipts; manages mode-`0700`/`0600` `$XDG_RUNTIME_DIR`
+staging and bounded `xdg-open` execution (5 s timeout).
+|`src/main.c`, `synapse.chart.{inspect,build,view,export}/v1`
+
+|C4 Adapter & Bundle Codec
+|Parses Structurizr `workspace.json`, safe-profile `.dsl`, normalized
+`synapse.chart.model/v1`, and `.synchart` ZIP bundles; validates global IDs,
+instance references, endpoints, and views; hashes payloads with OpenSSL
+SHA-256; writes deterministic stored ZIPs and performs atomic no-overwrite
+publication (`sc_publish_file`).
+|`src/model.c`, `src/dsl.c`, `synapse.chart.{model,bundle}/v1`
+
+|Knowledge Graph Adapter
+|Detects and strictly validates exact-major `synapse.knowledge.graph/v1` JSON
+(vault/note SHA-256 hashes, relative path safety, strict lexicographic sorting
+of nodes and edges, `scope`/`depth ≤ 8`, exact summary counts) and builds a
+`knowledge-graph` `sc_scene`.
+|`src/knowledge.c`, `synapse.knowledge.graph/v1`
+
+|Downstream Scene & Layout Engine
+|Defines `sc_scene` (bounded nodes, edges, semantic `sc_scene_style`, and
+coordinates clamped to `10,000,000`); runs deterministic grid layout
+(`sc_scene_layout_grid`) and deterministic bounded sunflower force layout with
+grid fallback (`sc_scene_layout_force`).
+|`src/scene.c`, `src/chart_internal.h`
+
+|Native C `ncursesw` TUI
+|Renders C4 (`sc_run_tui`) and single-view scenes (`sc_run_scene_tui`) in an
+interactive terminal; supports view switching, panning, node cycling, search,
+details, dynamic step navigation, scoped drill-down, `NO_COLOR`, deterministic
+`en_US` labels, and control-byte sanitization.
+|`src/tui.c`, `ncursesw`
+
+|SVG & Offline HTML Renderers
+|Generates XML-escaped static SVG (`sc_render_svg`, `sc_render_scene_svg`) and
+single-file CSP-locked offline interactive HTML (`sc_render_interactive_html`
+for C4 `model/v1`; `sc_render_scene_interactive_html` for Knowledge `scene/v1`).
+|`src/render.c`, `synapse.chart.scene/v1`
+|===
+
+=== Level 2 — Notable Internal Boundaries
+
+* **DSL Lexer & Parser (`src/dsl.c`)**: Line-oriented state machine (`dsl_parser`)
+  using an explicit frame stack (`DSL_DEPTH_LIMIT = 64`). Accepts flat and
+  hierarchical identifiers (`!identifiers`), C4 elements, deployment
+  environments/nodes/instances, relationships, and the five view kinds; skips
+  bounded visual/property blocks (`styles`, `properties`, `perspectives`,
+  `configuration`, `branding`, `terminology`, `element`, `relationship`); fails
+  closed on any other `!` directive or unrecognized semantic statement.
+* **Layout Engine Threshold (`src/scene.c`)**:
+  ** `sc_scene_layout_grid`: Computes column count up to `maximum_columns`
+     (8 for C4 SVG, 6 for TUI, 32 for large Knowledge fallback) with optional
+     column compaction above `reduce_columns_above`.
+  ** `sc_scene_layout_force`: For `node_count <= 512`, seeds nodes on a
+     golden-angle (`2.39996322972865332` rad) sunflower spiral, executes 120
+     iterations (`< 64` nodes) or 80 iterations (`64..512` nodes) of pairwise
+     repulsion, edge attraction, and center gravity with linear cooling, then
+     runs up to 96 overlap-separation passes (`36 px` clearance). For
+     `node_count > 512`, delegates directly to `sc_scene_layout_grid`.

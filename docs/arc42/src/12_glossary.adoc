@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+[[section-glossary]]
+== Glossary
+
+[cols="2,5",options="header"]
+|===
+|Term |Definition
+
+|`.synchart`
+|Deterministic, non-executable, uncompressed ZIP bundle (`application/vnd.synapse.chart`) containing strictly two regular entries: `manifest.json` (`synapse.chart.bundle/v1`) and `model.json` (`synapse.chart.model/v1`), verified via `modelSha256`.
+
+|Atomic No-Overwrite Publication
+|File output protocol implemented in `sc_publish_file` (`src/model.c`) that refuses existing paths (`lstat` must return `ENOENT`), writes to a sibling `mkstemp` temporary file, applies `fchmod` and `fsync`, links atomically via `link`, unlinks the temp file, and `fsync`s the parent directory.
+
+|C4 Model
+|Four-level software architecture visual vocabulary (System Context, Containers, Components, Code, plus supporting Dynamic and Deployment views) created by Simon Brown (CC BY 4.0).
+
+|`CORE_ROOT`
+|Optional `Makefile` staging variable allowing local compilation and testing against a staged `libsynapse-core` prefix with prefix-mapped debug paths when `synapse-core` is not yet installed in system `pkg-config` paths.
+
+|Safe DSL Profile
+|Bounded, data-only Structurizr `.dsl` subset parsed by `src/dsl.c` supporting C4 elements, deployment instances, relationships, `!identifiers hierarchical|flat`, and the five C4 view kinds while explicitly rejecting `!include`, `!script`, plugins, macros, expressions, and external resolution.
+
+|`sc_model`
+|Authoritative in-memory C17 representation of a validated C4 workspace (`src/chart_internal.h`), serialized to and from `synapse.chart.model/v1`.
+
+|`sc_scene`
+|Bounded downstream presentation projection (`nodes`, `edges`, semantic `sc_scene_style`, and clamped coordinates) shared by static SVG, native `ncursesw` TUI, and Knowledge interactive HTML (`synapse.chart.scene/v1`) without flattening domain models.
+
+|Sunflower Force Layout
+|Deterministic bounded force-directed layout (`sc_scene_layout_force` in `src/scene.c`) used for Knowledge graphs with `≤ 512` notes: golden-angle spiral initialization (`2.39996322972865332` rad), 80 or 120 force iterations with cooling, and up to 96 overlap-separation passes; graphs with `> 512` notes fall back to a 32-column grid.
+
+|`synapse.knowledge.graph/v1`
+|Separately owned exact-major JSON contract produced by Synapse Knowledge representing derived note nodes, resolved edges, and unresolved reference counts; consumed read-only by `src/knowledge.c`.
+|===

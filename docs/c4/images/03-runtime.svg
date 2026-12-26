@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="520" viewBox="0 0 1020 520" role="img" aria-label="Runtime View — Key Execution Pipelines">
+  <style>
+  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .title { font-size: 18px; font-weight: 700; fill: #0f172a; }
+  .subtitle { font-size: 12px; fill: #475569; }
+  .box-title { font-size: 12.5px; font-weight: 700; fill: #ffffff; }
+  .box-sub { font-size: 10px; fill: #e2e8f0; }
+  .lane { font-size: 12px; font-weight: 700; fill: #0f172a; }
+  .edge-label { font-size: 9.5px; fill: #334155; }
+  </style>
+
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <rect width="1020" height="520" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="28" y="34" class="title">Runtime View — Key Execution Pipelines</text>
+  <text x="28" y="54" class="subtitle">Fail-closed validation, bounded layout, atomic publication, and interactive viewing paths (arc42 §6).</text>
+
+  <!-- Lane 1: C4 Compile & Bundle -->
+  <rect x="28" y="76" width="964" height="122" rx="10" fill="#f8fafc" stroke="#1f6fb2" stroke-width="1.5"/>
+  <text x="44" y="98" class="lane">1. C4 Compile &amp; Bundle Path (build / export)</text>
+
+  <rect x="44" y="110" width="194" height="72" rx="8" fill="#1f6fb2" filter="url(#shadow)"/>
+  <text x="141" y="134" text-anchor="middle" class="box-title">1a. Input Intake</text>
+  <text x="141" y="150" text-anchor="middle" class="box-sub">lstat regular file (no symlink)</text>
+  <text x="141" y="164" text-anchor="middle" class="box-sub">≤ 16 MiB source / ≤ 64 MiB ZIP</text>
+
+  <rect x="282" y="110" width="204" height="72" rx="8" fill="#1d4ed8" filter="url(#shadow)"/>
+  <text x="384" y="134" text-anchor="middle" class="box-title">1b. Parse &amp; Normalize</text>
+  <text x="384" y="150" text-anchor="middle" class="box-sub">JSON / safe .dsl / .synchart</text>
+  <text x="384" y="164" text-anchor="middle" class="box-sub">Validate IDs, refs &amp; views</text>
+
+  <rect x="530" y="110" width="204" height="72" rx="8" fill="#0369a1" filter="url(#shadow)"/>
+  <text x="632" y="134" text-anchor="middle" class="box-title">1c. Bundle or Render</text>
+  <text x="632" y="150" text-anchor="middle" class="box-sub">Stored ZIP (manifest+model)</text>
+  <text x="632" y="164" text-anchor="middle" class="box-sub">or Grid SVG / Offline HTML</text>
+
+  <rect x="778" y="110" width="198" height="72" rx="8" fill="#0f4c81" filter="url(#shadow)"/>
+  <text x="877" y="134" text-anchor="middle" class="box-title">1d. Atomic Publish</text>
+  <text x="877" y="150" text-anchor="middle" class="box-sub">ENOENT check · mkstemp</text>
+  <text x="877" y="164" text-anchor="middle" class="box-sub">fsync + link + JSON receipt</text>
+
+  <line x1="238" y1="146" x2="280" y2="146" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <line x1="486" y1="146" x2="528" y2="146" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <line x1="734" y1="146" x2="776" y2="146" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+
+  <!-- Lane 2: Knowledge Graph Export -->
+  <rect x="28" y="214" width="964" height="122" rx="10" fill="#f8fafc" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="44" y="236" class="lane">2. Knowledge Graph Render Path (inspect / export)</text>
+
+  <rect x="44" y="248" width="194" height="72" rx="8" fill="#0f766e" filter="url(#shadow)"/>
+  <text x="141" y="272" text-anchor="middle" class="box-title">2a. Schema Detection</text>
+  <text x="141" y="288" text-anchor="middle" class="box-sub">synapse.knowledge.graph/v1</text>
+  <text x="141" y="302" text-anchor="middle" class="box-sub">Regular file ≤ 64 MiB</text>
+
+  <rect x="282" y="248" width="204" height="72" rx="8" fill="#0d9488" filter="url(#shadow)"/>
+  <text x="384" y="272" text-anchor="middle" class="box-title">2b. Strict Graph Check</text>
+  <text x="384" y="288" text-anchor="middle" class="box-sub">Sorted IDs/edges, no traversal,</text>
+  <text x="384" y="302" text-anchor="middle" class="box-sub">hashes, scope/depth &amp; counts</text>
+
+  <rect x="530" y="248" width="204" height="72" rx="8" fill="#115e59" filter="url(#shadow)"/>
+  <text x="632" y="272" text-anchor="middle" class="box-title">2c. Bounded Layout</text>
+  <text x="632" y="288" text-anchor="middle" class="box-sub">≤ 512: sunflower force + sep.</text>
+  <text x="632" y="302" text-anchor="middle" class="box-sub">&gt; 512: 32-column grid fallback</text>
+
+  <rect x="778" y="248" width="198" height="72" rx="8" fill="#0f4c81" filter="url(#shadow)"/>
+  <text x="877" y="272" text-anchor="middle" class="box-title">2d. Scene Export</text>
+  <text x="877" y="288" text-anchor="middle" class="box-sub">Escaped SVG or scene/v1 HTML</text>
+  <text x="877" y="302" text-anchor="middle" class="box-sub">global view only (no --view)</text>
+
+  <line x1="238" y1="284" x2="280" y2="284" stroke="#0f766e" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+  <line x1="486" y1="284" x2="528" y2="284" stroke="#0f766e" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+  <line x1="734" y1="284" x2="776" y2="284" stroke="#0f766e" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+
+  <!-- Lane 3: Interactive Viewing (TUI vs Private View) -->
+  <rect x="28" y="352" width="964" height="122" rx="10" fill="#f8fafc" stroke="#b45309" stroke-width="1.5"/>
+  <text x="44" y="374" class="lane">3. Interactive Viewing Paths (native tui vs optional private view)</text>
+
+  <rect x="44" y="386" width="204" height="72" rx="8" fill="#1e3a8a" filter="url(#shadow)"/>
+  <text x="146" y="410" text-anchor="middle" class="box-title">3a. Native TUI (tui)</text>
+  <text x="146" y="426" text-anchor="middle" class="box-sub">isatty(0) &amp;&amp; isatty(1)</text>
+  <text x="146" y="440" text-anchor="middle" class="box-sub">Zero subprocesses / mutations</text>
+
+  <rect x="292" y="386" width="204" height="72" rx="8" fill="#1e40af" filter="url(#shadow)"/>
+  <text x="394" y="410" text-anchor="middle" class="box-title">3b. ncursesw Event Loop</text>
+  <text x="394" y="426" text-anchor="middle" class="box-sub">30x7 grid · pan, search, drill</text>
+  <text x="394" y="440" text-anchor="middle" class="box-sub">en_US · strips bytes &lt; 0x20</text>
+
+  <rect x="540" y="386" width="204" height="72" rx="8" fill="#b45309" filter="url(#shadow)"/>
+  <text x="642" y="410" text-anchor="middle" class="box-title">3c. Private View Stage</text>
+  <text x="642" y="426" text-anchor="middle" class="box-sub">Verify XDG_RUNTIME_DIR uid/0700</text>
+  <text x="642" y="440" text-anchor="middle" class="box-sub">Write 0600 &lt;sha256&gt;.html</text>
+
+  <rect x="788" y="386" width="188" height="72" rx="8" fill="#92400e" filter="url(#shadow)"/>
+  <text x="882" y="410" text-anchor="middle" class="box-title">3d. Bounded Launch</text>
+  <text x="882" y="426" text-anchor="middle" class="box-sub">fork + execvp(xdg-open)</text>
+  <text x="882" y="440" text-anchor="middle" class="box-sub">5 s timeout · path redacted</text>
+
+  <line x1="248" y1="422" x2="290" y2="422" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <line x1="744" y1="422" x2="786" y2="422" stroke="#b45309" stroke-width="1.6" marker-end="url(#arrow-amber)"/>
+
+  <text x="28" y="500" class="subtitle">All failure modes (hostile DSL, tampered bundle hash, symlink, non-TTY tui, existing output path) fail closed with exit status 1 or 2.</text>
+</svg>

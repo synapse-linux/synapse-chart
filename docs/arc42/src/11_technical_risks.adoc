@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+[[section-risks-and-technical-debt]]
+== Risks and Technical Debt
+
+[cols="1,2,1,2,1,3,2",options="header"]
+|===
+|# |Item |Type |Impact |Priority |Mitigation |Reference
+
+|1
+|Exported C4 `interactive-html` embeds a 2-locale (`en-US`/`it-IT`) JS UI label dictionary
+|Debt
+|While `develop@2389a71` fixed `ncursesw` TUI to deterministic `en_US`-only, C4 `sc_render_interactive_html` still switches JS UI chrome between `en-US` and `it-IT` via `navigator.language`, Knowledge HTML uses English-only labels, and `.desktop`/MIME XML ship `en`/`it` entries rather than either deterministic `en_US` or the 64 pinned Synapse GUI locales.
+|High
+|Decide whether exported offline HTML is classified as a deterministic `en_US` CLI artifact or a 64-locale GUI surface under `LOCALIZATION-POLICY.md`, then unify C4 and Knowledge HTML templates and desktop metadata before release.
+|`src/render.c`, `data/org.synapse.Chart.desktop`, `data/application-vnd.synapse.chart.xml`
+
+|2
+|`develop@2389a71` is unreleased on `main@992d859`
+|Risk
+|Seven commits on `develop` (native `ncursesw` TUI, `sc_scene`, `synapse.knowledge.graph/v1` rendering, `CORE_ROOT` debug-path normalization, MIT relicensing) are not yet merged into `main`, packaged, or physically accepted.
+|High
+|Complete release gates (strict GCC/Clang, ASan/UBSan, static analyzer, reproducibility, hardening, `x86-64-baseline`, and physical acceptance) on a `release/*` branch before merging to `main`.
+|`CHANGELOG.md`, `AGENTS.md`
+
+|3
+|Data-only Structurizr DSL safe profile rejects advanced DSL features
+|Risk
+|Workspaces using `!include`, `!script`, plugins, macros, archetypes, expressions, or custom style/layout parity fail closed or ignore visual blocks (`styles`, `properties`, `perspectives`, `configuration`), surprising users expecting full upstream Structurizr DSL parity.
+|Medium
+|Document the exact supported subset and fail-closed diagnostics in the User Manual; accept Structurizr-exported `workspace.json` as the interchange path for complex upstream DSL files.
+|`src/dsl.c`, link:../../adr/0001-jvm-free-c17-compiler-and-safe-dsl-subset.md[ADR 0001]
+
+|4
+|Optional `CORE_ROOT` staging in `Makefile`
+|Debt
+|Building against an uninstalled staged `libsynapse-core` requires `CORE_ROOT=<prefix>`, injects `LD_LIBRARY_PATH` in `make test`, and relies on extra `-f*-prefix-map` flags; misconfigured packaging could accidentally depend on non-system paths.
+|Medium
+|Restrict `CORE_ROOT` to local development/staging; require release and package builds to resolve released `synapse-core` cleanly via system `pkg-config`.
+|`Makefile`
+
+|5
+|Duplicated C4 grid layout in C (`src/scene.c`) and inline HTML JS (`src/render.c`)
+|Debt
+|C4 SVG and TUI consume `sc_scene_layout_grid`, whereas C4 `interactive-html` recomputes its grid coordinates in browser JS from embedded `synapse.chart.model/v1`; layout changes can drift between SVG and HTML.
+|Low
+|Keep the column-compaction formula aligned across `src/scene.c` and `src/render.c` (or project per-view `sc_scene` coordinates into the C4 HTML payload in a future schema revision).
+|`src/scene.c`, `src/render.c`
+
+|6
+|Desktop MIME handler assumes `foot`; Knowledge graphs lack `.synchart` bundling and switch to grid above 512 notes
+|Debt
+|Systems without `foot` skip the desktop entry (`TryExec=foot`); Knowledge graphs remain derived JSON only (rejected by `build`) and lose organic force layout above 512 notes.
+|Low
+|Document `foot` as the desktop launcher prerequisite while keeping `synapse-chart tui` usable in any TTY; evaluate a versioned Knowledge bundle schema separately if interchange bundling is needed later.
+|`data/org.synapse.Chart.desktop`, `src/main.c`, `src/scene.c`
+|===

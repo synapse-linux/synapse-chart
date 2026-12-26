@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+[[section-architecture-constraints]]
+== Architecture Constraints
+
+=== Technical Constraints
+
+[cols="2,5",options="header"]
+|===
+|Constraint |Background & Enforcement
+
+|C17 native executable (`x86-64-baseline`)
+|Compiled with `-std=c17 -Wall -Wextra -Wpedantic -Werror -march=x86-64
+-mtune=generic`, `-D_FORTIFY_SOURCE=3`, `-fstack-protector-strong`, `-fPIE`,
+`-pie`, and `-Wl,-z,relro,-z,now` (`Makefile`).
+
+|Zero JVM, PlantUML, or bundled assets
+|No WAR, JVM/JRE, fonts, icons, or upstream renderer assets are vendored
+(`docs/PROVENANCE.lock.json`). Linked system libraries only: `libsynapse-core`
+(MIT), `json-c`, `libarchive`, OpenSSL `libcrypto`, `ncursesw`, and `libm`.
+
+|Offline & browser-independent operation
+|All core commands (`inspect`, `build`, `tui`, `export`) operate with zero
+network access and without Wayland or a browser. Only opt-in `view` launches
+`xdg-open` via direct `fork`/`execvp`.
+
+|Hard parser, model, and output bounds
+|Source input ≤ 16 MiB (`SC_INPUT_LIMIT`); Knowledge input ≤ 64 MiB
+(`SC_KNOWLEDGE_INPUT_LIMIT`); output/bundle ≤ 64 MiB (`SC_OUTPUT_LIMIT`);
+elements ≤ 4,096; relationships ≤ 16,384; views ≤ 512; view refs ≤ 8,192;
+JSON depth ≤ 128; DSL lines ≤ 16,384 B, ≤ 64 tokens/line, depth ≤ 64; layout
+coordinates ≤ 10,000,000.
+
+|Atomic no-overwrite publication
+|`sc_publish_file` refuses existing targets (`lstat` must return `ENOENT`),
+writes via `mkstemp` + `fchmod` + `fsync` + `link` + `unlink` + parent
+directory `fsync`.
+
+|Regular non-symlink inputs
+|Both `sc_model_load` and `sc_knowledge_graph_try_load` inspect inputs with
+`lstat` and reject symlinks and non-regular files.
+|===
+
+=== Organizational & Licensing Constraints
+
+[cols="2,5",options="header"]
+|===
+|Constraint |Background & Enforcement
+
+|MIT first-party license & SPDX headers
+|First-party C17 source, build definitions, tests, and documentation are
+licensed under the MIT License (`LICENSE`) with `SPDX-License-Identifier: MIT`.
+
+|Clean-room Structurizr & C4 attribution
+|Public C4 vocabulary is attributed to Simon Brown (CC BY 4.0); Structurizr
+repositories (`structurizr/structurizr`, `structurizr/cli`, Apache-2.0) were
+reviewed only for compatibility and naming. Zero upstream code is copied or
+adapted. Product text must never claim to be the "official Structurizr renderer".
+
+|Localization policy
+|CLI and `ncursesw` TUI human presentation is deterministic `en_US` under every
+session locale. Machine JSON contracts remain locale-neutral. (Known HTML
+export divergence is tracked in <<section-risks-and-technical-debt>>.)
+
+|Git Flow branching
+|Feature work branches from `develop` (`feature/*`); `main` carries accepted
+release history only (`develop@2389a71` is currently 7 commits ahead of
+`main@992d859`).
+|===

@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MIT
+[[section-appendices]]
+== Appendices
+
+Supporting technical, contract, provenance, and engineering documents outside
+the 12 core arc42 chapters are indexed here. The standalone end-user manual is
+linked directly from link:../../../README.md[README.md] alongside this
+architecture documentation (and cross-referenced below for convenience).
+
+[cols="1,3,5",options="header"]
+|===
+|Appendix |Document |Purpose
+
+|Appendix A
+|link:../../architecture.md[Legacy Architecture Overview (`docs/architecture.md`)]
+|Original concise pipeline overview covering typed C4/Knowledge adapters, downstream `sc_scene`, `ncursesw` TUI, offline HTML, and `.synchart` boundaries.
+
+|Appendix B
+|link:../../json-contracts.md[JSON Contracts (`docs/json-contracts.md`)]
+|Exact-major schema reference for `synapse.chart.inspect/v1`, `build/v1`, `view/v1`, `export/v1`, `bundle/v1`, `model/v1`, `scene/v1`, and consumed `synapse.knowledge.graph/v1`.
+
+|Appendix C
+|link:../../provenance.md[Provenance, Licensing and Naming (`docs/provenance.md`)]
+|Pinned C4 (CC BY 4.0) and Structurizr (Apache-2.0) review record, attribution rules, naming rules, zero-bundled-asset boundary, and dynamic library inventory.
+
+|Appendix D
+|link:../../PROVENANCE.lock.json[Machine-Readable Provenance Lock (`docs/PROVENANCE.lock.json`)]
+|Verified `synapse.chart.provenance/v1` JSON lock checked by `tests/run.sh` (document SHA-256 digests, pinned commits, zero upstream code adaptation claims).
+
+|Appendix E
+|link:../../../CHANGELOG.md[Changelog (`CHANGELOG.md`)]
+|Release and unreleased (`0.1.0-alpha.1` on `develop@2389a71`) change history.
+
+|Appendix F
+|link:../../../AGENTS.md[Engineering & Verification Contract (`AGENTS.md`)]
+|Repository-local safety, schema, compiler/sanitizer/analyzer, reproducibility, hardening, and `x86-64-baseline` verification gates.
+
+|Appendix G
+|link:../../c4/workspace.dsl[Editable C4 Architecture Model (`docs/c4/workspace.dsl`)]
+|Structurizr safe-profile DSL source corresponding to the C4 diagrams embedded in §3, §5, §6, and §7.
+
+|Cross-Reference
+|link:../../usermanual/index.adoc[User Manual (`docs/usermanual/index.adoc`)]
+|Standalone end-user guide (linked directly from link:../../../README.md[README.md]).
+|===

@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+[[section-context-and-scope]]
+== Context and Scope
+
+=== Business Context
+
+Synapse Chart sits between diagram producers (human-authored Structurizr
+workspaces, compiled `.synchart` archives, and `synapse-knowledge` graph
+exports) and local consumption surfaces (terminal viewers, static SVG assets,
+offline HTML viewers, and desktop MIME handlers).
+
+.C4 System Context showing external actors, inputs, desktop integrations, and storage boundaries
+image::../../c4/images/01-system-context.svg[C4 System Context — Synapse Chart,width=760]
+
+* **Operator / Developer**: Invokes `synapse-chart` subcommands (`inspect`,
+  `build`, `tui`, `export`, `view`) from a shell or terminal multiplexer.
+* **C4 Workspace Inputs**: User-owned Structurizr `workspace.json`, safe-profile
+  `.dsl`, normalized `synapse.chart.model/v1` JSON, and `.synchart` ZIP bundles.
+* **Synapse Knowledge**: Independent Synapse tool that produces derived
+  `synapse.knowledge.graph/v1` JSON files. Synapse Chart never reads a vault
+  directly, never mutates notes, and never executes `.obsidian` content.
+* **Desktop MIME, Foot & `xdg-open`**: `application/vnd.synapse.chart`
+  (`*.synchart`) launches `synapse-chart tui %f` via `foot` (and Synapse Files
+  uses fixed direct argv through `foot`). The opt-in `view` command invokes
+  `xdg-open` on a private runtime HTML file.
+* **Local Filesystem & Runtime Directory**: Holds caller-chosen output targets
+  (mode `0644`, no overwrite) and caller-owned `$XDG_RUNTIME_DIR/synapse-chart/`
+  (mode `0700` directory, mode `0600` content-addressed HTML).
+
+=== Technical Context
+
+[cols="2,2,2,3",options="header"]
+|===
+|External Partner |Input to Synapse Chart |Output from Synapse Chart |Protocol / Interface
+
+|Operator / Scripts
+|CLI arguments, stdin TTY keypresses (`tui`)
+|Deterministic `en_US` text, versioned JSON receipts, `ncursesw` UI
+|POSIX `argv`, `stdout`/`stderr`, TTY (`isatty`), exit codes `0`/`1`/`2`
+
+|C4 Workspaces & Bundles
+|`workspace.json`, safe `.dsl`, `synapse.chart.model/v1`, `.synchart`
+|`.synchart` stored ZIP (`manifest.json` + `model.json`)
+|POSIX `lstat`/file read; `libarchive` ZIP; atomic `mkstemp`+`fsync`+`link`
+
+|Synapse Knowledge
+|`synapse.knowledge.graph/v1` JSON (≤ 64 MiB)
+|None back to vault (read-only derived consumption)
+|Exact-major JSON file contract via `json-c`
+
+|Static / Browser Consumers
+|None (read-only generated outputs)
+|Static SVG (`0644`) or self-contained offline HTML (`0644`/`0600`)
+|XML-escaped SVG; CSP-locked HTML with embedded escaped JSON & `textContent`
+
+|Desktop / MIME / `foot` / `xdg-open`
+|File path `%f` for `application/vnd.synapse.chart`
+|Direct `fork`/`execvp("xdg-open", path)` (opt-in `view` only, 5 s timeout)
+|Freedesktop `.desktop` + `shared-mime-info` XML; direct `argv` (no shell)
+|===

@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+[[section-quality-scenarios]]
+== Quality Requirements
+
+=== Quality Tree
+
+Organized along ISO/IEC 25010 characteristics prioritized for Synapse Chart:
+
+[source,text]
+----
+Quality (ISO/IEC 25010)
+├── Security
+│   ├── Input & Parser Isolation (safe DSL profile, lstat non-symlink, hard bounds)
+│   ├── Output Injection Resistance (XML escaping, CSP + textContent, TUI ESC stripping)
+│   └── Bundle & Runtime Integrity (data-only .synchart SHA-256, mode-0700/0600 staging)
+├── Reliability
+│   ├── Fail-Closed Validation (dangling/duplicate/tampered/oversized inputs rejected)
+│   └── Atomic No-Overwrite Publication (mkstemp + fsync + link; zero partial writes)
+├── Performance Efficiency
+│   ├── Bounded Layout Complexity (force layout capped at ≤ 512 nodes; grid fallback > 512)
+│   └── Minimal Native Footprint (C17 executable; zero JVM, PlantUML, or bundled assets)
+├── Functional Suitability
+│   ├── Typed C4 Compatibility (5 view kinds, 8 element kinds, drill-down, dynamic steps)
+│   └── Typed Knowledge Graph Rendering (exact-major synapse.knowledge.graph/v1 global view)
+├── Maintainability & Portability
+│   ├── Deterministic Builds (SOURCE_DATE_EPOCH, prefix-mapped debug paths, x86-64-baseline)
+│   └── Reproducible Outputs (byte-identical .synchart, SVG, HTML, and en_US TUI)
+└── Compatibility / Provenance
+    └── Clean-Room Licensing (MIT first-party, CC BY 4.0 C4 attribution, zero upstream code)
+----
+
+=== Quality Scenarios
+
+[cols="2,3,3,3",options="header"]
+|===
+|Category |Stimulus & Environment |Expected Response |Measure
+
+|Security (DSL & Bundle)
+|User runs `inspect` or `build` on a `.dsl` file containing `!include` / `!script`, a symlinked input, or a `.synchart` whose `model.json` was modified after build.
+|Parser/loader fails closed before reading referenced files or accepting tampered content; emits diagnostic on `stderr` and writes nothing.
+|Exit code `1`; 0 external files read; 0 subprocesses spawned; all hostile fixtures rejected in `tests/run.sh`.
+
+|Security (Output Escaping)
+|Workspace or Knowledge graph contains `</script><script>alert(1)</script>` or terminal OSC 52 escape bytes (`\x1b]52;...`).
+|SVG emits `&lt;/script&gt;`; HTML emits `\u003c/script\u003e` under strict CSP and writes DOM via `textContent`; TUI strips bytes `< 0x20` and `0x7f`.
+|0 unescaped `<script>` tags, 0 `innerHTML`/`eval`/`fetch` calls, 0 raw `\x1b]52;` sequences in PTY capture (`tests/run.sh`).
+
+|Reliability (Atomic Publish)
+|User runs `build` or `export` targeting an already existing file path.
+|`sc_publish_file` rejects the existing target at `lstat` before creating a temporary file and leaves the existing file untouched.
+|Exit code `1`; original file bytes and mtime unchanged; 0 leftover `.synapse-chart-*` temp files.
+
+|Performance Efficiency (Layout Bound)
+|User exports a Knowledge graph with ≤ 512 notes vs > 512 notes (up to 4,096 max elements).
+|≤ 512 notes run bounded sunflower force layout (80 or 120 iterations + ≤ 96 overlap passes); > 512 notes switch immediately to deterministic 32-column grid layout.
+|0 overlapping node boxes (`36 px` separation) for small graphs; strictly linear `O(N)` placement above 512 nodes; coordinates ≤ `10,000,000`.
+
+|Reproducibility & Localization
+|Two builds run with identical `SOURCE_DATE_EPOCH`, or `tui` runs under `LANG=C.UTF-8` and `LANG=it_IT.UTF-8`.
+|`.synchart`, SVG, and Knowledge HTML outputs are byte-identical; TUI terminal output is identical `en_US` across locales.
+|`cmp` exit `0` across repeated builds and `C.UTF-8` vs `it_IT.UTF-8` PTY logs; pinned fixture SVG SHA-256 matches in `tests/run.sh`.
+
+|Portability & Footprint
+|Build and inspect binary on a headless Linux `x86-64` host without Wayland, browser, JVM, or network.
+|`make && make test` succeeds with hardened C17 flags; `tui` operates in a TTY and rejects non-TTY cleanly.
+|0 warnings under `-Wall -Wextra -Wpedantic -Werror`; `PROVENANCE.lock.json` lists `adaptedUpstreamCode: []`, `bundledFonts: []`, `bundledIcons: []`.
+|===

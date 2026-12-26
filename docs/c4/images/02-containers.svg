@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="560" viewBox="0 0 1020 560" role="img" aria-label="C4 Container View — Building Block Level 1">
+  <style>
+  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .title { font-size: 18px; font-weight: 700; fill: #0f172a; }
+  .subtitle { font-size: 12px; fill: #475569; }
+  .box-title { font-size: 13px; font-weight: 700; fill: #ffffff; }
+  .box-sub { font-size: 10.5px; fill: #e2e8f0; }
+  .group-label { font-size: 11px; font-weight: 700; fill: #334155; letter-spacing: 0.4px; }
+  .edge-label { font-size: 10px; fill: #334155; }
+  </style>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <rect width="1020" height="560" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="28" y="34" class="title">C4 Container View — Building Block Level 1</text>
+  <text x="28" y="54" class="subtitle">Single C17 executable (synapse-chart) decomposed into typed adapters, scene/layout engine, and renderers (arc42 §5).</text>
+
+  <!-- System Boundary -->
+  <rect x="28" y="74" width="964" height="442" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <text x="46" y="96" class="group-label">SYNAPSE CHART EXECUTABLE BOUNDARY (C17 — src/*.c)</text>
+
+  <!-- Row 1: CLI + Importers -->
+  <rect x="52" y="116" width="260" height="88" rx="8" fill="#1d4ed8" filter="url(#shadow)"/>
+  <text x="182" y="142" text-anchor="middle" class="box-title">CLI Dispatcher &amp; Launcher</text>
+  <text x="182" y="159" text-anchor="middle" class="box-sub">src/main.c · inspect, build, view,</text>
+  <text x="182" y="173" text-anchor="middle" class="box-sub">tui, export · text / JSON receipts</text>
+  <text x="182" y="187" text-anchor="middle" class="box-sub">private XDG_RUNTIME_DIR + xdg-open</text>
+
+  <rect x="372" y="116" width="286" height="88" rx="8" fill="#0369a1" filter="url(#shadow)"/>
+  <text x="515" y="142" text-anchor="middle" class="box-title">C4 Adapter &amp; Bundle Codec</text>
+  <text x="515" y="159" text-anchor="middle" class="box-sub">src/model.c, src/dsl.c · json-c, libarchive</text>
+  <text x="515" y="173" text-anchor="middle" class="box-sub">Structurizr JSON, safe .dsl, model/v1,</text>
+  <text x="515" y="187" text-anchor="middle" class="box-sub">.synchart ZIP + SHA-256 + atomic publish</text>
+
+  <rect x="708" y="116" width="260" height="88" rx="8" fill="#0f766e" filter="url(#shadow)"/>
+  <text x="838" y="142" text-anchor="middle" class="box-title">Knowledge Graph Adapter</text>
+  <text x="838" y="159" text-anchor="middle" class="box-sub">src/knowledge.c · json-c</text>
+  <text x="838" y="173" text-anchor="middle" class="box-sub">Validates synapse.knowledge.graph/v1</text>
+  <text x="838" y="187" text-anchor="middle" class="box-sub">hashes, sorted IDs/edges, scope/depth</text>
+
+  <!-- Row 2: Downstream Scene & Layout -->
+  <rect x="280" y="256" width="460" height="96" rx="8" fill="#0f4c81" filter="url(#shadow)"/>
+  <text x="510" y="282" text-anchor="middle" class="box-title">Downstream Scene &amp; Layout Engine (src/scene.c)</text>
+  <text x="510" y="299" text-anchor="middle" class="box-sub">Typed sc_scene projection (nodes, edges, semantic styles, bounds)</text>
+  <text x="510" y="313" text-anchor="middle" class="box-sub">C4 &amp; TUI: deterministic grid layout (sc_scene_layout_grid)</text>
+  <text x="510" y="327" text-anchor="middle" class="box-sub">Knowledge: sunflower force layout (≤ 512 nodes) / grid fallback (&gt; 512)</text>
+  <text x="510" y="341" text-anchor="middle" class="box-sub">Coordinate clamp ≤ 10,000,000 · libm</text>
+
+  <!-- Row 3: Renderers -->
+  <rect x="52" y="408" width="276" height="86" rx="8" fill="#1e3a8a" filter="url(#shadow)"/>
+  <text x="190" y="434" text-anchor="middle" class="box-title">Native C ncursesw TUI</text>
+  <text x="190" y="451" text-anchor="middle" class="box-sub">src/tui.c · ncursesw · TTY required</text>
+  <text x="190" y="465" text-anchor="middle" class="box-sub">en_US deterministic · views, pan, search,</text>
+  <text x="190" y="479" text-anchor="middle" class="box-sub">drill-down, dynamic steps, ESC strip</text>
+
+  <rect x="372" y="408" width="276" height="86" rx="8" fill="#0369a1" filter="url(#shadow)"/>
+  <text x="510" y="434" text-anchor="middle" class="box-title">Static SVG Renderer</text>
+  <text x="510" y="451" text-anchor="middle" class="box-sub">src/render.c · sc_render_scene_svg</text>
+  <text x="510" y="465" text-anchor="middle" class="box-sub">XML-escaped labels, elementary SVG,</text>
+  <text x="510" y="479" text-anchor="middle" class="box-sub">byte-deterministic output (no fonts)</text>
+
+  <rect x="692" y="408" width="276" height="86" rx="8" fill="#b45309" filter="url(#shadow)"/>
+  <text x="830" y="434" text-anchor="middle" class="box-title">Offline Interactive HTML</text>
+  <text x="830" y="451" text-anchor="middle" class="box-sub">src/render.c · strict CSP (offline)</text>
+  <text x="830" y="465" text-anchor="middle" class="box-sub">C4: model/v1 multi-view (en-US/it-IT)</text>
+  <text x="830" y="479" text-anchor="middle" class="box-sub">Knowledge: scene/v1 · DOM textContent</text>
+
+  <!-- Edges -->
+  <line x1="312" y1="160" x2="370" y2="160" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="315" y="139" width="52" height="14" rx="3" fill="#ffffff" fill-opacity="0.92"/>
+  <text x="341" y="149" text-anchor="middle" class="edge-label">C4 load</text>
+
+  <path d="M 182 116 L 182 103 L 838 103 L 838 114" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="448" y="96" width="124" height="14" rx="3" fill="#f8fafc"/>
+  <text x="510" y="106" text-anchor="middle" class="edge-label">try knowledge graph</text>
+
+  <line x1="515" y1="204" x2="515" y2="254" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="466" y="220" width="98" height="14" rx="3" fill="#f8fafc"/>
+  <text x="515" y="230" text-anchor="middle" class="edge-label">sc_scene_build_c4</text>
+
+  <line x1="800" y1="204" x2="660" y2="254" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="678" y="220" width="136" height="14" rx="3" fill="#f8fafc"/>
+  <text x="746" y="230" text-anchor="middle" class="edge-label">sc_scene_build_knowledge</text>
+
+  <line x1="385" y1="352" x2="230" y2="406" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="244" y="370" width="114" height="14" rx="3" fill="#f8fafc"/>
+  <text x="301" y="380" text-anchor="middle" class="edge-label">sc_scene + sc_model</text>
+
+  <line x1="510" y1="352" x2="510" y2="406" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="468" y="372" width="84" height="14" rx="3" fill="#f8fafc"/>
+  <text x="510" y="382" text-anchor="middle" class="edge-label">laid-out scene</text>
+
+  <line x1="635" y1="352" x2="790" y2="406" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="658" y="370" width="118" height="14" rx="3" fill="#f8fafc"/>
+  <text x="717" y="380" text-anchor="middle" class="edge-label">scene/v1 or model/v1</text>
+
+  <text x="28" y="542" class="subtitle">Dynamic system dependencies: libsynapse-core (MIT), json-c, libarchive, OpenSSL libcrypto, ncursesw, libm. No vendored third-party code.</text>
+</svg>
