@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+[[section-deployment-view]]
+== Deployment View
+
+Synapse Chart deploys as a single unprivileged local binary on Linux
+workstations (no background daemon, no network listener, no container runtime).
+
+.Deployment View of installed binary, dynamic libraries, desktop MIME metadata, and runtime directories
+image::../../c4/images/04-deployment.svg[Deployment View — Linux Workstation and Runtime Boundaries,width=760]
+
+=== Infrastructure & Installation Mapping
+
+[cols="2,3,4",options="header"]
+|===
+|Node / Location |Artifact (`Makefile` `install`) |Runtime Role & Permissions
+
+|`$(BINDIR)` (default `/usr/bin`)
+|`synapse-chart` (mode `0755`)
+|Hardened C17 PIE executable (`x86-64-baseline`, `FORTIFY_SOURCE=3`,
+`RELRO+NOW`, stack protector). Dynamically links `libsynapse-core`, `json-c`,
+`libarchive`, `libcrypto`, `ncursesw`, and `libm`.
+
+|`$(DATADIR)/applications`
+|`org.synapse.Chart.desktop` (mode `0644`)
+|Desktop handler for `application/vnd.synapse.chart` using `TryExec=foot` and
+`Exec=foot --title=Synapse\ Chart synapse-chart tui %f` (`Terminal=false`).
+
+|`$(DATADIR)/mime/packages`
+|`application-vnd.synapse.chart.xml` (mode `0644`)
+|Registers MIME type `application/vnd.synapse.chart` with `*.synchart` glob
+(weight 80) in `shared-mime-info`.
+
+|`$(DATADIR)/doc/synapse-chart` & `$(DATADIR)/licenses/synapse-chart`
+|`README.md`, `CHANGELOG.md`, `architecture.md`, `json-contracts.md`,
+`provenance.md`, `PROVENANCE.lock.json`, `LICENSE` (mode `0644`)
+|Installed reference documentation, machine-readable provenance lock, and MIT
+license notice.
+
+|Caller output directory
+|User-specified `.synchart`, `.svg`, `.html` (mode `0644`)
+|Created on demand via `synapse_mkdir_p`; files published atomically without
+overwrite.
+
+|`$XDG_RUNTIME_DIR/synapse-chart/`
+|`<sha256>.html` (mode `0600` in mode `0700` dir)
+|Private staging created only by opt-in `synapse-chart view`; ownership and
+permissions verified via `lstat` before write or reuse.
+|===
+
+=== Build-Time Staging Environment (`CORE_ROOT`)
+
+When `libsynapse-core` is not yet installed in system `pkg-config` search
+paths, `Makefile` accepts `CORE_ROOT=<prefix>` to compile and test against a
+staged prefix (`LD_LIBRARY_PATH=$(CORE_ROOT)$(LIBDIR)` during `make test`) and
+applies `-ffile-prefix-map`, `-fdebug-prefix-map`, and `-fmacro-prefix-map`
+normalization so staged filesystem paths do not leak into debug info or
+reproducible build artifacts.

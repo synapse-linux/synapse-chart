@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+[[section-runtime-view]]
+== Runtime View
+
+The diagram below summarizes the three architecturally significant execution
+pipelines inside `synapse-chart`.
+
+.Runtime execution pipelines for C4 compilation, Knowledge graph export, and interactive viewing
+image::../../c4/images/03-runtime.svg[Runtime View — Key Execution Pipelines,width=760]
+
+=== Scenario 1: C4 Compile & Atomic Bundle Publication (`build`)
+
+1. `command_build` (`src/main.c`) first probes `sc_knowledge_graph_try_load`;
+   valid Knowledge graphs are explicitly rejected because `.synchart` bundling
+   is C4-only in Alpha 1.
+2. `sc_model_load` (`src/model.c`) verifies via `lstat` that `INPUT` is a
+   regular non-symlink file, detects ZIP magic (`PK\x03\x04`) for `.synchart`
+   or checks the `.dsl` suffix vs JSON probe, and dispatches to the matching
+   bounded parser while recording `sourceSha256`.
+3. `sc_model_to_json` serializes the validated `sc_model` into canonical
+   `synapse.chart.model/v1` JSON.
+4. `sc_bundle_write` computes `modelSha256`, builds `manifest.json`
+   (`synapse.chart.bundle/v1`), packs both entries into an uncompressed
+   in-memory ZIP with normalized owner/permission/timestamp metadata
+   (`SOURCE_DATE_EPOCH` or `0`), and calls `sc_publish_file` (refusing existing
+   outputs, `mkstemp` → `fchmod(0644)` → `fsync` → `link` → `unlink` → dir
+   `fsync`).
+5. `hash_published` re-reads and hashes the published bundle and emits a text
+   summary or `synapse.chart.build/v1` JSON receipt without echoing the output
+   path.
+
+=== Scenario 2: Typed Knowledge Graph Export (`export`)
+
+1. `command_export` detects `schema == "synapse.knowledge.graph/v1"` via
+   `sc_knowledge_graph_try_load` (`src/knowledge.c`), verifying regular file
+   size ≤ 64 MiB, `vaultSha256`, `scope`/`depth` invariants, strictly sorted
+   unique relative note IDs, sorted unique resolved edges, and exact summary
+   counts.
+2. If `--view` was supplied, execution fails closed (`knowledge graph has only
+   the global view`).
+3. `sc_scene_build_knowledge` maps notes and edges into `sc_scene`, and
+   `sc_scene_layout_force` computes deterministic `280x140` coordinates using
+   sunflower force layout (≤ 512 notes) or the 32-column grid fallback (> 512).
+4. `sc_render_scene_svg` or `sc_render_scene_interactive_html` renders escaped
+   output into an in-memory stream (`open_memstream`, capped at 64 MiB), which
+   `sc_publish_file` publishes atomically before emitting `synapse.chart.export/v1`.
+
+=== Scenario 3: Interactive Viewing (`tui` vs Opt-In `view`)
+
+* **Native `tui`**: Validates `isatty(STDIN_FILENO) && isatty(STDOUT_FILENO)`,
+  lays out the active view onto a `30x7` character grid (`TUI_COLUMNS_MAX = 6`),
+  renders views/canvas/details with deterministic `en_US` chrome and stripped
+  control bytes, and loops on `getch()` with zero subprocesses or disk writes.
+* **Opt-in `view`**: Renders offline interactive HTML in memory, hashes it
+  (SHA-256), verifies caller ownership (`lstat` + `getuid()`) and mode `0700`
+  on `$XDG_RUNTIME_DIR/synapse-chart/`, publishes (or verifies existing hash
+  of) mode-`0600` `<sha256>.html`, launches `xdg-open` via direct
+  `fork`/`execvp` with `/dev/null` stdio and a 5,000 ms `wait_bounded` timeout
+  (`SIGTERM` on expiry), and emits `synapse.chart.view/v1` without disclosing
+  the private path.
+
+=== Scenario 4: Fail-Closed Rejection Paths
+
+Malformed JSON/trailing bytes, disabled DSL directives (`!include`, `!script`),
+invalid UTF-8, oversized lines/tokens/depths, tampered `.synchart` hashes or
+unexpected ZIP members, dangling or unsorted Knowledge references, symlinks,
+existing output targets, and non-TTY `tui` invocations terminate immediately
+with a diagnostic on `stderr` and non-zero exit status (`1` for runtime/input
+errors, `2` for CLI usage errors) without writing partial outputs.

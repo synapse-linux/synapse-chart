@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: MIT
+[[section-introduction-and-goals]]
+== Introduction and Goals
+
+=== Requirements Overview
+
+Synapse Chart (`synapse-chart`) is a console-first, first-party C17 chart
+compiler and renderer for Synapse (`0.1.0-alpha.1` on `develop@2389a71`; not
+yet merged or released on `main`). It provides:
+
+* **Bounded C4 ingestion**: Imports Structurizr `workspace.json`, a safe
+  data-only Structurizr `.dsl` profile (rejecting `!include`, `!script`,
+  plugins, and external resolution), normalized `synapse.chart.model/v1` JSON,
+  and compiled `.synchart` bundles.
+* **Non-executable C4 interchange**: Compiles validated C4 models into
+  deterministic uncompressed `.synchart` ZIP archives (`manifest.json` +
+  `model.json` bound by `modelSha256`).
+* **Typed Knowledge Graph rendering**: Validates exact-major
+  `synapse.knowledge.graph/v1` JSON and lays out notes deterministically via a
+  bounded sunflower force layout (≤ 512 notes) or grid fallback (> 512 notes),
+  without scanning or mutating vaults.
+* **Multi-surface offline rendering**: Renders diagrams in a
+  browser-independent `ncursesw` C TUI (default desktop MIME handler for
+  `application/vnd.synapse.chart`), as XML-escaped static SVG, or as a
+  single-file CSP-locked offline interactive HTML viewer.
+* **Stable machine contracts**: Emits deterministic `en_US` text and exact-major
+  JSON receipts (`synapse.chart.inspect/v1`, `synapse.chart.build/v1`,
+  `synapse.chart.view/v1`, `synapse.chart.export/v1`).
+
+Synapse Chart is C4-compatible and Structurizr workspace compatible (safe
+profile); it is **not** the official Structurizr renderer and does not claim
+full Structurizr DSL, style, or layout parity in Alpha 1.
+
+=== Quality Goals
+
+[cols="1,2,4",options="header"]
+|===
+|Priority |Quality Goal |Motivation & Target
+
+|1
+|Security & Fail-Closed Input Safety
+|Untrusted workspaces, bundles, and note graphs must never trigger file
+inclusion, code execution, symlink traversal, XSS, terminal escape injection,
+or shell evaluation. All parsers and outputs enforce strict byte, count, and
+depth bounds.
+
+|2
+|Determinism & Reproducibility
+|Given identical input and `SOURCE_DATE_EPOCH`, `.synchart` bundles, SVG files,
+Knowledge layouts, and TUI presentation (across all session locales) must be
+byte-identical and atomic without overwrite.
+
+|3
+|Console-First Autonomy & Minimal Footprint
+|A single hardened C17 binary runs without a JVM, PlantUML, browser, Wayland
+compositor, network access, or bundled fonts/icons.
+
+|4
+|Typed Domain Isolation
+|C4 (`synapse.chart.model/v1`) and Knowledge (`synapse.knowledge.graph/v1`)
+retain strict domain schemas and converge only at the downstream `sc_scene`
+projection boundary.
+
+|5
+|Verifiable Provenance & Licensing
+|First-party source is MIT-licensed with zero adapted upstream Structurizr code
+and explicit CC BY 4.0 C4 vocabulary and Apache-2.0 compatibility provenance.
+|===
+
+=== Stakeholders
+
+[cols="2,2,4",options="header"]
+|===
+|Role |Contact / Owner |Expectations
+
+|Architects & Developers
+|Synapse engineering & OSS users
+|Fast offline inspection, compilation, and SVG/HTML/TUI viewing of C4
+workspaces and Knowledge graphs without JVM/PlantUML setup.
+
+|Synapse Desktop & Files Integrators
+|Synapse OS / Synapse Files maintainers
+|Fixed direct-argv invocation via `foot` for `application/vnd.synapse.chart`
+(`*.synchart`) and exact-major CLI JSON receipts.
+
+|Synapse Knowledge Maintainers
+|Synapse Knowledge project
+|Strict exact-major consumption of `synapse.knowledge.graph/v1` without vault
+reads, mutations, or `.obsidian` execution.
+
+|Security & Release Reviewers
+|Synapse release engineering
+|Hardened `x86-64-baseline` C17 binary, ASan/UBSan and static analyzer cleanliness,
+hostile-input test coverage, and verified provenance lock (`PROVENANCE.lock.json`).
+|===

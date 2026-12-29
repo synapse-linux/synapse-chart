@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+[[section-solution-strategy]]
+== Solution Strategy
+
+Synapse Chart achieves its quality goals through four foundational
+architectural choices (full rationale in <<section-design-decisions>>):
+
+[cols="2,4,2",options="header"]
+|===
+|Quality Goal (§1) |Architectural Approach |ADR Reference
+
+|Security & Fail-Closed Input Safety
+|Reject symlinks via `lstat`; enforce hard byte, element, relationship, view,
+line, token, and nesting bounds; implement a data-only Structurizr `.dsl`
+subset that rejects `!include`/`!script`/plugins; escape SVG XML, `\u003c`/
+`\u003e`/`\u0026` embedded HTML JSON, and terminal control bytes (`< 0x20`,
+`0x7f`); launch `xdg-open` only via direct `fork`/`execvp` on verified
+mode-`0700`/`0600` runtime paths.
+|link:../../adr/0001-jvm-free-c17-compiler-and-safe-dsl-subset.md[ADR 0001],
+link:../../adr/0003-non-executable-synchart-bundle-and-safe-rendering.md[ADR 0003]
+
+|Determinism & Reproducibility
+|Normalize C4 inputs into canonical `synapse.chart.model/v1` JSON; store
+`.synchart` ZIP entries uncompressed with normalized metadata and
+`SOURCE_DATE_EPOCH`; use deterministic grid layout and deterministic
+golden-angle sunflower force layout (≤ 512 nodes) with grid fallback (> 512);
+publish outputs atomically without overwrite; fix TUI strings to `en_US`.
+|link:../../adr/0002-downstream-typed-scene-and-knowledge-layout.md[ADR 0002],
+link:../../adr/0003-non-executable-synchart-bundle-and-safe-rendering.md[ADR 0003],
+link:../../adr/0004-browser-independent-ncursesw-tui-mime-handler.md[ADR 0004]
+
+|Console-First Autonomy & Minimal Footprint
+|Build a single C17 binary against `libsynapse-core` and standard system
+libraries (`json-c`, `libarchive`, `libcrypto`, `ncursesw`, `libm`); make the
+native `ncursesw` TUI the default desktop MIME handler via `foot`; bundle zero
+JVM, PlantUML, fonts, or icons.
+|link:../../adr/0001-jvm-free-c17-compiler-and-safe-dsl-subset.md[ADR 0001],
+link:../../adr/0004-browser-independent-ncursesw-tui-mime-handler.md[ADR 0004]
+
+|Typed Domain Isolation
+|Validate C4 (`sc_model`) and Knowledge (`sc_knowledge_graph`) in separate
+exact-major adapters and map both into a bounded downstream `sc_scene`
+projection for shared SVG, TUI, and Knowledge HTML rendering while keeping
+multi-view C4 HTML bound to `synapse.chart.model/v1`.
+|link:../../adr/0002-downstream-typed-scene-and-knowledge-layout.md[ADR 0002]
+|===

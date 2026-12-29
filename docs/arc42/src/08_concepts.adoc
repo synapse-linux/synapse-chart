@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT
+[[section-concepts]]
+== Crosscutting Concepts
+
+=== Domain Models & Exact-Major Schema Contracts
+
+Synapse Chart enforces exact-major schema matching across all machine
+interfaces (detailed in link:../../json-contracts.md[json-contracts.md]):
+
+* **C4 domain (`sc_model`)**: Normalized into `synapse.chart.model/v1` with
+  typed `sc_element_kind` (8 kinds: `person`, `software-system`, `container`,
+  `component`, `deployment-node`, `infrastructure-node`, `container-instance`,
+  `software-system-instance`) and `sc_view_kind` (5 kinds: `system-context`,
+  `container`, `component`, `dynamic`, `deployment`).
+* **Knowledge domain (`sc_knowledge_graph`)**: Consumes separately owned
+  `synapse.knowledge.graph/v1` JSON without ever reinterpreting it as C4.
+* **Downstream presentation (`sc_scene`)**: Bounded visual projection
+  (`sc_scene_node`, `sc_scene_edge`, `sc_scene_style`) shared across static
+  SVG, native TUI, and Knowledge interactive HTML (`synapse.chart.scene/v1`).
+* **CLI receipts**: `synapse.chart.inspect/v1`, `synapse.chart.build/v1`,
+  `synapse.chart.view/v1`, and `synapse.chart.export/v1` expose `kind`
+  (`c4` or `knowledge-graph`) and omit output/runtime filesystem paths.
+
+=== Security & Hostile-Input Hardening
+
+* **Input & filesystem safety**: `lstat` rejects symlinks and non-regular
+  files; `.synchart` reader rejects duplicate, non-regular, or unexpected ZIP
+  members and verifies `modelSha256`; Knowledge note IDs forbid leading/trailing
+  `/`, `\`, `.`, and `..`.
+* **Bounded parsing**: Every parser enforces strict limits on input bytes
+  (16 MiB C4 / 64 MiB Knowledge), JSON nesting (128), DSL line length (16 KiB),
+  DSL tokens (64/line), DSL nesting (64), element/relationship/view counts,
+  output bytes (64 MiB), and layout coordinates (10,000,000).
+* **Zero shell evaluation**: File paths and labels are never passed to a shell;
+  opt-in `view` spawns `xdg-open` via direct `fork`/`execvp` with a 5 s timeout.
+* **Output escaping & CSP**:
+  ** SVG escapes `&`, `<`, `>`, `"`, `'` and strips control bytes.
+  ** Interactive HTML enforces a strict offline `Content-Security-Policy`
+     (`default-src 'none'; connect-src 'none'; object-src 'none'; base-uri
+     'none'; form-action 'none'`), escapes `<`, `>`, `&` in embedded JSON as
+     `\u003c`, `\u003e`, `\u0026`, and updates the DOM exclusively through
+     `textContent` and `createElementNS`.
+  ** `ncursesw` TUI strips ASCII control bytes (`< 0x20`, `0x7f`) so hostile
+     labels cannot inject terminal escape sequences (e.g., OSC 52).
+* **Compiler hardening**: Built with `-D_FORTIFY_SOURCE=3`,
+  `-fstack-protector-strong`, `-fPIE`, `-pie`, and `-Wl,-z,relro,-z,now`.
+
+=== Determinism & Reproducibility
+
+* `.synchart` ZIP archives use uncompressed `store` mode, normalized
+  `uid=0`/`gid=0`/`0644` permissions, and `SOURCE_DATE_EPOCH` (default `0`).
+* Grid and sunflower force layouts execute fixed deterministic arithmetic
+  without randomness; `tests/run.sh` asserts byte-identical `.synchart`, SVG,
+  and Knowledge HTML outputs (including a pinned SHA-256 digest for the C4
+  fixture SVG).
+* `Makefile` applies `-ffile-prefix-map`, `-fdebug-prefix-map`, and
+  `-fmacro-prefix-map` for both `$(CURDIR)`/`$(BUILD_DIR)` and staged
+  `$(CORE_ROOT)`.
+
+=== Localization Boundary
+
+* CLI help, diagnostics, text output, and `ncursesw` TUI chrome are
+  deterministic `en_US` under every session locale (verified via `cmp` between
+  `LANG=C.UTF-8` and `LANG=it_IT.UTF-8` in `tests/run.sh`).
+* Machine JSON keys and enum literals remain locale-neutral.
+* Known exception: exported C4 `interactive-html` still embeds a 2-locale
+  (`en-US`/`it-IT`) JS UI label dictionary (`src/render.c`), tracked in
+  <<section-risks-and-technical-debt>>.
+
+=== Error Handling & Testability Strategy
+
+* Errors propagate upward through bounded caller-owned `error[512]` buffers and
+  exit cleanly (`0` success, `1` runtime/validation failure, `2` CLI usage
+  error) after freeing heap allocations.
+* `tests/run.sh` exercises `--version`/`--help`, desktop/XML validation,
+  `PROVENANCE.lock.json` invariants, deterministic `.synchart`/SVG/HTML builds,
+  `node --check` on extracted inline JS, `script`-driven PTY TUI checks across
+  locales and hostile ESC payloads, no-overwrite enforcement, and 18+ hostile
+  JSON/DSL/bundle/Knowledge/symlink/shell-metacharacter rejection cases.

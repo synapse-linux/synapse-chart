@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1010" height="506" viewBox="0 0 1010 506" role="img" aria-label="Deployment View — Linux Workstation &amp; Runtime Boundaries">
+  <style>
+  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .title { font-size: 18px; font-weight: 700; fill: #0f172a; }
+  .subtitle { font-size: 12px; fill: #475569; }
+  .box-title { font-size: 13px; font-weight: 700; fill: #ffffff; }
+  .box-sub { font-size: 10.5px; fill: #e2e8f0; }
+  .box-dark-title { font-size: 13px; font-weight: 700; fill: #0f172a; }
+  .box-dark-sub { font-size: 10.5px; fill: #334155; }
+  .lane { font-size: 12px; font-weight: 700; fill: #0f172a; }
+  </style>
+
+  <defs>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <rect width="1010" height="506" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="28" y="34" class="title">Deployment View — Linux Workstation &amp; Runtime Boundaries</text>
+  <text x="28" y="54" class="subtitle">Installed package layout, dynamic libraries, desktop MIME binding, and runtime storage isolation (arc42 §7).</text>
+
+  <!-- Column 1: Installed Native Binary & Shared Libraries -->
+  <rect x="30" y="82" width="300" height="320" rx="10" fill="#f8fafc" stroke="#1f6fb2" stroke-width="1.8"/>
+  <text x="46" y="106" class="lane">Native Executable &amp; Libraries</text>
+  <text x="46" y="122" class="subtitle">Linux x86-64-baseline (PREFIX=/usr)</text>
+
+  <rect x="46" y="140" width="268" height="68" rx="8" fill="#1f6fb2" filter="url(#shadow)"/>
+  <text x="180" y="165" text-anchor="middle" class="box-title">$(BINDIR)/synapse-chart</text>
+  <text x="180" y="182" text-anchor="middle" class="box-sub">Hardened C17 PIE binary</text>
+  <text x="180" y="196" text-anchor="middle" class="box-sub">FORTIFY=3 · RELRO+NOW · stack-prot</text>
+
+  <rect x="46" y="222" width="268" height="68" rx="8" fill="#0369a1" filter="url(#shadow)"/>
+  <text x="180" y="247" text-anchor="middle" class="box-title">Dynamic Runtime Libraries</text>
+  <text x="180" y="264" text-anchor="middle" class="box-sub">libsynapse-core (MIT) · json-c</text>
+  <text x="180" y="278" text-anchor="middle" class="box-sub">libarchive · libcrypto · ncursesw · libm</text>
+
+  <rect x="46" y="304" width="268" height="68" rx="8" fill="#475569" filter="url(#shadow)"/>
+  <text x="180" y="329" text-anchor="middle" class="box-title">Optional Staged Build (CORE_ROOT)</text>
+  <text x="180" y="346" text-anchor="middle" class="box-sub">Development staging for libsynapse-core</text>
+  <text x="180" y="360" text-anchor="middle" class="box-sub">Prefix-mapped debug paths in Makefile</text>
+
+  <!-- Column 2: Desktop & Terminal Integration -->
+  <rect x="355" y="82" width="300" height="320" rx="10" fill="#f8fafc" stroke="#0369a1" stroke-width="1.8"/>
+  <text x="371" y="106" class="lane">Desktop &amp; Terminal Integration</text>
+  <text x="371" y="122" class="subtitle">$(DATADIR) Freedesktop metadata</text>
+
+  <rect x="371" y="140" width="268" height="68" rx="8" fill="#1e3a8a" filter="url(#shadow)"/>
+  <text x="505" y="165" text-anchor="middle" class="box-title">MIME Package Registration</text>
+  <text x="505" y="182" text-anchor="middle" class="box-sub">application/vnd.synapse.chart</text>
+  <text x="505" y="196" text-anchor="middle" class="box-sub">glob *.synchart (weight 80)</text>
+
+  <rect x="371" y="222" width="268" height="68" rx="8" fill="#0369a1" filter="url(#shadow)"/>
+  <text x="505" y="247" text-anchor="middle" class="box-title">org.synapse.Chart.desktop</text>
+  <text x="505" y="264" text-anchor="middle" class="box-sub">TryExec=foot · Terminal=false</text>
+  <text x="505" y="278" text-anchor="middle" class="box-sub">foot --title=Synapse Chart ... tui %f</text>
+
+  <rect x="371" y="304" width="268" height="68" rx="8" fill="#475569" filter="url(#shadow)"/>
+  <text x="505" y="329" text-anchor="middle" class="box-title">Docs &amp; License Metadata</text>
+  <text x="505" y="346" text-anchor="middle" class="box-sub">$(DATADIR)/doc/synapse-chart/*</text>
+  <text x="505" y="360" text-anchor="middle" class="box-sub">$(DATADIR)/licenses/synapse-chart/LICENSE</text>
+
+  <!-- Column 3: Caller Workspace & Private Runtime -->
+  <rect x="680" y="82" width="300" height="320" rx="10" fill="#f8fafc" stroke="#0f766e" stroke-width="1.8"/>
+  <text x="696" y="106" class="lane">Caller Files &amp; Runtime Staging</text>
+  <text x="696" y="122" class="subtitle">Unprivileged user filesystem</text>
+
+  <rect x="696" y="140" width="268" height="68" rx="8" fill="#0f766e" filter="url(#shadow)"/>
+  <text x="830" y="165" text-anchor="middle" class="box-title">Caller Output Directory</text>
+  <text x="830" y="182" text-anchor="middle" class="box-sub">Atomic no-overwrite mode-0644 files</text>
+  <text x="830" y="196" text-anchor="middle" class="box-sub">.synchart, .svg, offline .html</text>
+
+  <rect x="696" y="222" width="268" height="68" rx="8" fill="#b45309" filter="url(#shadow)"/>
+  <text x="830" y="247" text-anchor="middle" class="box-title">Private Runtime Directory</text>
+  <text x="830" y="264" text-anchor="middle" class="box-sub">$XDG_RUNTIME_DIR/synapse-chart/</text>
+  <text x="830" y="278" text-anchor="middle" class="box-sub">mode-0700 dir · mode-0600 &lt;sha256&gt;.html</text>
+
+  <rect x="696" y="304" width="268" height="68" rx="8" fill="#64748b" filter="url(#shadow)"/>
+  <text x="830" y="329" text-anchor="middle" class="box-title">Optional Browser Dispatch</text>
+  <text x="830" y="346" text-anchor="middle" class="box-sub">Only via explicit `view` command</text>
+  <text x="830" y="360" text-anchor="middle" class="box-sub">direct argv xdg-open · 5 s timeout</text>
+
+  <!-- Security Banner -->
+  <rect x="30" y="424" width="950" height="60" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="48" y="448" class="box-dark-title">Offline, Zero-JVM &amp; Non-Executable Boundary</text>
+  <text x="48" y="467" class="box-dark-sub">No network access, no daemon, no JVM/WAR, no bundled fonts/icons. Symlinks rejected (lstat); no shell execution; default MIME handler uses native TUI.</text>
+</svg>
